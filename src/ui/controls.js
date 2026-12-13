@@ -6,10 +6,9 @@ import { calibrate } from '../engine/calibration.js';
 import { G, listen, loadSong, pause, restart, togglePlay } from '../engine/engine.js';
 import { takeMidi, takeNotes } from '../engine/recording.js';
 import { connectMidi } from '../input/midi.js';
-import { persistStorage } from '../state/persist.js';
 import { allSongs, courseNext, findSong } from '../state/progress.js';
 import { save, settings, state } from '../state/store.js';
-import { closeSheets, openSheet, practiceChanged, syncSettings, syncUI, toast } from './core.js';
+import { closeSheets, keepSafe, openSheet, practiceChanged, syncSettings, syncUI, toast } from './core.js';
 import { exportSave, pickFile } from './data-io.js';
 import { setLibTab } from './library.js';
 import { openLoop, setAutoSpeed } from './loop.js';
@@ -79,15 +78,7 @@ $('#hTour').onclick = () => {
   save();
   tourStart();
 };
-$('#sPersist').onclick = async () => {
-  const ok = await persistStorage(true);
-  toast(
-    ok
-      ? 'Your progress is protected ✓'
-      : 'The browser said not yet. It usually agrees once you have used the site for a while, bookmarked it, or added it to your home screen.',
-    4500,
-  );
-};
+$('#sPersist').onclick = keepSafe;
 $('#sMidi').onclick = () => connectMidi(false);
 $('#sCal').onclick = calibrate;
 $('#sLatAuto').onchange = e => {

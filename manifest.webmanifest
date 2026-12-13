@@ -1,0 +1,16 @@
+{
+  "name": "OpenKeys",
+  "short_name": "OpenKeys",
+  "description": "A free piano trainer that runs in the browser.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d0f14",
+  "theme_color": "#0d0f14",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

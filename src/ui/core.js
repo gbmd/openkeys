@@ -8,6 +8,7 @@ import { G, effMode, isEar, listen, prepare, restart, start } from '../engine/en
 import { keepAwake } from '../engine/wakelock.js';
 import { nm } from '../music/notes.js';
 import { VB, hintsVisible } from '../render/canvas.js';
+import { persistStorage } from '../state/persist.js';
 import { save, settings, state } from '../state/store.js';
 import { renderLib } from './library.js';
 import { TOUR } from './tour.js';
@@ -19,6 +20,17 @@ export function toast(msg, ms = 2600) {
   el.hidden = false;
   clearTimeout(toast.t);
   toast.t = setTimeout(() => (el.hidden = true), ms);
+}
+// Asks the browser to keep saved progress (used by the Practice and Settings buttons).
+export async function keepSafe() {
+  const ok = await persistStorage(true);
+  toast(
+    ok
+      ? 'Your progress is protected ✓'
+      : 'Not granted this time. Chrome and Edge decide on their own, usually once the site is bookmarked or installed. Firefox asks you directly.',
+    5000,
+  );
+  return ok;
 }
 export function openSheet(id) {
   closeSheets();

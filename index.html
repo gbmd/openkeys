@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
     <meta name="theme-color" content="#0d0f14" />
+    <link rel="manifest" href="manifest.webmanifest" />
     <title>OpenKeys · learn piano</title>
     <link
       rel="icon"
@@ -283,8 +284,12 @@
         </p>
         <div class="set">
           <span>Keep my data safe<small id="persistStat">Checking…</small></span
-          ><button id="sPersist">Protect</button>
+          ><button id="sPersist">💾 Save to persistent storage</button>
         </div>
+        <p class="muted">
+          Firefox shows a permission prompt. Chrome and Edge decide automatically, usually once you bookmark
+          or install the site. Safari keeps data for pages added to the Home Screen.
+        </p>
         <div class="row">
           <button id="sExport">⤓ Download save</button><button id="sImport">⤒ Load save / songs</button
           ><button id="sReset" class="danger">Reset progress</button>

@@ -3,7 +3,7 @@ import { BADGES, CATS, COURSE } from '../content/course.js';
 import { G, loadSong } from '../engine/engine.js';
 import { allSongs, courseNext, dayStreak, findSong, starsOf } from '../state/progress.js';
 import { dayKeyAgo, settings, state, today } from '../state/store.js';
-import { closeSheets, songTitle } from './core.js';
+import { closeSheets, keepSafe, songTitle } from './core.js';
 import { pickFile } from './data-io.js';
 import { openEditor } from './editor.js';
 import { download, fileName } from './files.js';
@@ -78,6 +78,26 @@ export function songItem(s, opts = {}) {
   };
   return it;
 }
+// Adds "Keep my progress safe" to the row, only when the browser has not granted persistence yet.
+// Runs in the background: the sheet renders without waiting for the check.
+async function addKeepSafeButton(cr) {
+  if (!navigator.storage || !navigator.storage.persisted) return;
+  let ok = true;
+  try {
+    ok = await navigator.storage.persisted();
+  } catch (e) {}
+  if (ok || cr.querySelector('#keepSafe')) return;
+  const b = document.createElement('button');
+  b.id = 'keepSafe';
+  b.textContent = '💾 Keep my progress safe';
+  b.onclick = async () => {
+    b.disabled = true;
+    const done = await keepSafe();
+    if (done) b.remove();
+    else b.disabled = false;
+  };
+  cr.appendChild(b);
+}
 export function renderLib() {
   const sec = state.stats.daily[today()] || 0,
     goal = settings.dailyGoal * 60,
@@ -120,6 +140,7 @@ export function renderLib() {
     };
     cr.appendChild(b);
   }
+  addKeepSafeButton(cr);
   document
     .querySelectorAll('#libTabs button')
     .forEach(b => b.classList.toggle('on', b.dataset.tab === libTab));
