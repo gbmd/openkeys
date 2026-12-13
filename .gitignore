@@ -1,0 +1,7 @@
+tests/*.png
+tests/*.wav
+tests/*.mid
+tests/*.mxl
+tests/*.musicxml
+tests/save.json
+__pycache__/
