@@ -61,6 +61,8 @@ export class Detector {
     this.ds4 = new Float32Array(1024);
     this.yb = new Float32Array(1024);
     Object.assign(this, {
+      expRun: {},
+      peak: 0,
       level: 0,
       note: null,
       cents: 0,
@@ -131,6 +133,8 @@ export class Detector {
       this.attackAt = t;
       this.lastOnset = t;
       this.needEmit = true;
+      this.expRun = {};
+      this.peak = rms;
       this.cand = null;
       this.candN = 0;
     }
@@ -153,7 +157,10 @@ export class Detector {
       t - this.attackAt >= 60 &&
       t - this.attackAt < 700
     ) {
-      const hits = o.expected.filter(m => notePresent(this.spectrum(), this.bin, m, o.tune).ok);
+      // low notes must be present on 3 frames in a row (a short knock is not)
+      const seen = o.expected.filter(m => notePresent(this.spectrum(), this.bin, m, o.tune).ok);
+      for (const m of o.expected) this.expRun[m] = seen.includes(m) ? (this.expRun[m] || 0) + 1 : 0;
+      const hits = seen.filter(m => m > 52 || this.expRun[m] >= 3);
       if (hits.length) {
         this.needEmit = false;
         this.last = this.note = hits[0];
@@ -205,7 +212,14 @@ export class Detector {
     const waitingForExpected = o.expected && o.expected.length && t - this.attackAt < 160;
     const fresh = this.needEmit && t - this.attackAt < 300 && !waitingForExpected;
     const changed = this.last === null || (m !== this.last && (m - this.last) % 12 !== 0);
-    const need = m <= 52 ? 4 : 3;
+    // low notes: wait ~150 ms and require the sound to still be there (knocks and bumps die away fast)
+    this.peak = Math.max(this.peak || 0, rms);
+    const low = m <= 52,
+      need = low ? 9 : 3;
+    if (low && rms < this.peak * 0.25) {
+      this.candN = 0;
+      return [];
+    }
     // A key knock (a short thump from the piano's action or body, learned during setup) can look like a
     // low note for ~200 ms. Pitches near it must wait until the knock has died away.
     const nearKnock = o.knock > 0 && [0.5, 1, 2].some(r => Math.abs(f / (o.knock * r) - 1) < 0.06);
