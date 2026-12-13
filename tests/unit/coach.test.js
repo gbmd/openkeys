@@ -311,7 +311,7 @@ describe('openrouter helpers', () => {
     const b = buildBody('', { x: 1 });
     expect(b).toMatchObject({
       model: 'openai/gpt-4o-mini',
-      max_tokens: 900,
+      max_tokens: 2500,
       temperature: 0.4,
       response_format: { type: 'json_object' },
     });

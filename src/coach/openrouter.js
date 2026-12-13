@@ -3,7 +3,8 @@
 export const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'openai/gpt-4o-mini';
 export const TIMEOUT_MS = 45000;
-export const MAX_TOKENS = 900;
+// generous: "thinking" models spend part of the budget on hidden reasoning before the answer
+export const MAX_TOKENS = 2500;
 export const TEMPERATURE = 0.4;
 
 export const SYSTEM_PROMPT = `You are the OpenKeys coach: a kind, concrete piano teacher for adult beginners who practise with a browser app. You receive a JSON report made by the app: notes and timings of what the player just did (task "run": one finished run of one piece; task "checkin": the last runs across pieces). Use ONLY the data in the report. Never invent measurements, bars or notes.
@@ -53,9 +54,73 @@ export function buildBody(model, report) {
     response_format: { type: 'json_object' },
     max_tokens: MAX_TOKENS,
     temperature: TEMPERATURE,
+    // reasoning models: think briefly and don't send the reasoning back (other models ignore this)
+    reasoning: { effort: 'low', exclude: true },
   };
 }
-/** Parses a model answer: plain JSON, a ```json fence, or the first balanced {...} block. */
+/**
+ * Closes a JSON object that was cut off (the answer hit the token limit): ends an open string,
+ * drops a dangling key or comma and closes open arrays/objects. If that still doesn't parse, it
+ * cuts back to earlier commas. Returns the parsed object or null.
+ */
+function closesAt(s, i) {
+  if (i < 0) return false;
+  let depth = 0,
+    str = false,
+    esc = false;
+  for (let j = i; j < s.length; j++) {
+    const c = s[j];
+    if (str) {
+      if (esc) esc = false;
+      else if (c === '\\') esc = true;
+      else if (c === '"') str = false;
+    } else if (c === '"') str = true;
+    else if (c === '{') depth++;
+    else if (c === '}' && --depth === 0) return true;
+  }
+  return false;
+}
+export function repairTruncatedJson(text) {
+  const s = String(text || '');
+  const start = s.indexOf('{');
+  if (start < 0) return null;
+  let body = s.slice(start);
+  for (let attempt = 0; attempt < 40 && body.length > 1; attempt++) {
+    const stack = [];
+    let str = false,
+      esc = false;
+    for (const c of body) {
+      if (str) {
+        if (esc) esc = false;
+        else if (c === '\\') esc = true;
+        else if (c === '"') str = false;
+      } else if (c === '"') str = true;
+      else if (c === '{' || c === '[') stack.push(c);
+      else if (c === '}' || c === ']') stack.pop();
+    }
+    let t = body;
+    if (str) t += esc ? '\\"' : '"';
+    t = t
+      .replace(/\s+$/, '')
+      .replace(/,$/, '')
+      .replace(/,?\s*"[^"]*"\s*:$/, '');
+    const closed =
+      t +
+      stack
+        .reverse()
+        .map(c => (c === '{' ? '}' : ']'))
+        .join('');
+    try {
+      const v = JSON.parse(closed);
+      if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    } catch (e) {}
+    const cut = body.lastIndexOf(',');
+    if (cut <= 0) break;
+    body = body.slice(0, cut);
+  }
+  return null;
+}
+/** Parses a model answer: plain JSON, a ```json fence, the first balanced {...} block, or a cut-off answer. */
 export function extractJson(text) {
   if (text && typeof text === 'object') return text;
   const s = String(text || '').trim();
@@ -71,6 +136,8 @@ export function extractJson(text) {
   if (v) return v;
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(s);
   if (fence && (v = tryParse(fence[1].trim()))) return v;
+  // an answer whose first object never closes was cut off: repair it instead of picking an inner object
+  if (!closesAt(s, s.indexOf('{'))) return repairTruncatedJson(s);
   for (let i = s.indexOf('{'); i >= 0; i = s.indexOf('{', i + 1)) {
     let depth = 0,
       str = false,
@@ -89,7 +156,7 @@ export function extractJson(text) {
       }
     }
   }
-  return null;
+  return repairTruncatedJson(s);
 }
 export function httpError(status, detail) {
   const d = detail ? ` (${String(detail).slice(0, 160)})` : '';
@@ -170,9 +237,12 @@ export async function askCoach({ key, model, report, referer, signal, timeoutMs 
     if (data && data.error)
       throw httpError(+data.error.code || 500, typeof errMsg === 'string' ? errMsg : '');
     const out = extractJson(textOf(data));
+    const cutOff = !!(data && data.choices && data.choices[0] && data.choices[0].finish_reason === 'length');
     if (!out)
       throw new CoachError(
-        'The coach answered, but not in a form I can read. Try again or pick another model.',
+        cutOff
+          ? 'The answer was cut off before it was complete. Try again, or pick a model without long "thinking" in Settings → AI coach.'
+          : 'The coach answered, but not in a form I can read. Try again or pick another model.',
         'format',
       );
     return out;
