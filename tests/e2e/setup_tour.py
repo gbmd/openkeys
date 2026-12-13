@@ -17,7 +17,7 @@ with sync_playwright() as p:
     pg.click("#msg button.pri")  # start listening
     pg.wait_for_timeout(9000); pg.screenshot(path=FIX+"/tour3.png")
     pg.wait_for_timeout(int((LISTEN-9)*1000))
-    print(pg.evaluate("({msg:document.querySelector('#msg').innerText, piano:state.piano, sens:settings.micSens, sound:settings.piano, mine:MINE.buf.size, labels:TOUR.labels.length})"))
+    print(pg.evaluate("({msg:document.querySelector('#msg').innerText, piano:state.piano, sens:settings.micSens, sound:settings.piano, timbre:(state.piano.timbre?state.piano.timbre.n.length:0), labels:TOUR.labels.length})"))
     pg.screenshot(path=FIX+"/tour4.png")
     with pg.expect_download() as d1: pg.click("text=Download recording")
     d1.value.save_as(FIX+"/calib.wav")

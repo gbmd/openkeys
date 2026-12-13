@@ -1,25 +1,14 @@
-// The user's own piano sound recorded during setup: loading, trimming, WAV export.
-import { AC, loadSamples, sampStat } from './sound.js';
+// Setup recording helpers: WAV export of the calibration session and the clean-up of old sample data.
 import { IDB } from '../state/idb.js';
-import { clamp } from '../util.js';
 
-export const MINE = { buf: new Map(), loaded: false };
-export async function loadMine() {
-  if (MINE.loaded || !AC) return;
-  MINE.loaded = true;
+/** Older versions stored recorded notes for playback. They are not used any more: delete them. */
+export async function dropOldSamples() {
   try {
-    const v = await IDB.get('pianoSamples');
-    if (v)
-      for (const [k, d] of Object.entries(v.notes)) {
-        const b = AC.createBuffer(1, d.length, v.sr),
-          ch = b.getChannelData(0);
-        for (let i = 0; i < d.length; i++) ch[i] = d[i] / 32768;
-        MINE.buf.set(+k, b);
-      }
+    if (typeof indexedDB !== 'undefined' && (await IDB.get('pianoSamples')) !== undefined)
+      await IDB.del('pianoSamples');
   } catch (e) {}
-  sampStat();
-  if (!MINE.buf.size) loadSamples();
 }
+dropOldSamples();
 export function wavBlob(chunks, sr) {
   const n = chunks.reduce((a, c) => a + c.length, 0),
     buf = new ArrayBuffer(44 + n * 2),
@@ -46,33 +35,4 @@ export function wavBlob(chunks, sr) {
     o += c.length * 2;
   }
   return new Blob([buf], { type: 'audio/wav' });
-}
-export function trimSample(a) {
-  if (!a) return null;
-  const sr = AC.sampleRate,
-    hop = 256,
-    r = [];
-  let mx = 0;
-  for (let i = 0; i + hop <= a.length; i += hop) {
-    let s = 0;
-    for (let j = i; j < i + hop; j++) s += a[j] * a[j];
-    const v = Math.sqrt(s / hop);
-    r.push(v);
-    if (v > mx) mx = v;
-  }
-  if (mx < 1e-4) return null;
-  const on = r.findIndex(v => v > 0.3 * mx),
-    st = Math.max(0, on * hop - Math.round(0.008 * sr)),
-    len = Math.min(a.length - st, Math.round(1.8 * sr));
-  let pk = 0;
-  for (let i = 0; i < len; i++) pk = Math.max(pk, Math.abs(a[st + i]));
-  const g = 0.9 / Math.max(pk, 1e-4),
-    fade = Math.round(0.15 * sr),
-    out = new Int16Array(len);
-  for (let i = 0; i < len; i++) {
-    let v = a[st + i] * g;
-    if (i > len - fade) v *= (len - i) / fade;
-    out[i] = Math.round(clamp(v, -1, 1) * 32767);
-  }
-  return out;
 }

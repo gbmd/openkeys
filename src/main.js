@@ -47,6 +47,8 @@ import * as m32 from './coach/report.js';
 import * as m33 from './coach/validate.js';
 import * as m34 from './coach/openrouter.js';
 import * as m35 from './state/history.js';
+import * as m36 from './audio/timbre.js';
+import * as m37 from './audio/piano-synth.js';
 
 // Debug / test access. window.OpenKeys holds every module. On localhost or with ?debug,
 // all exports are also available as live globals (e.g. G, settings, loadSong) in the console.
@@ -87,6 +89,8 @@ const MODULES = {
   'coach/validate': m33,
   'coach/openrouter': m34,
   'state/history': m35,
+  'audio/timbre': m36,
+  'audio/piano-synth': m37,
 };
 window.OpenKeys = MODULES;
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /[?&]debug\b/.test(location.search)) {

@@ -5,7 +5,7 @@ Made for people who have never played and can't read music yet.
 
 ## Features
 
-- **Meet your piano**: a 3-minute guided start that teaches the keyboard (black-key groups, octaves, middle C, how to find every note) while OpenKeys learns your piano: room noise (mic sensitivity), tuning, how your low notes sound, and your piano's own sound for playback. The session can be downloaded as a WAV with a labels file (Audacity format).
+- **Meet your piano**: a 3-minute guided start that teaches the keyboard (black-key groups, octaves, middle C, how to find every note) while OpenKeys learns your piano: room noise (mic sensitivity), tuning, how your low notes sound, and your piano's sound (partials, decay, inharmonicity), which a built-in synth then imitates for playback ("Matched to my piano"; no recorded audio is ever played back). The session can be downloaded as a WAV with a labels file (Audacity format).
 
 - **Falling notes + sheet music** in sync, keys light up, finger numbers, note names (C D E, German H, or Do Re Mi)
 - **Plays with your real piano** through the microphone (pitch detection in the browser), a **MIDI keyboard** (Web MIDI), the on-screen keys or your computer keyboard
@@ -61,6 +61,7 @@ npm run format       # Prettier
 npm run fixtures     # generate test audio/scores (needs python3 + numpy)
 npm run test:e2e     # browser tests (needs: pip install playwright numpy; server running)
 node tests/tools/replay.mjs setup.wav setup-labels.txt   # replay a "Meet your piano" recording
+node tests/tools/timbre.mjs setup.wav setup-labels.txt   # fit the piano-matched synth model to it (--render dir: WAVs + comparison)
 ```
 
 ## Writing songs

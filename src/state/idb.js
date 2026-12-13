@@ -1,4 +1,4 @@
-// Minimal IndexedDB key-value store for large data (recorded piano samples, setup recording).
+// Minimal IndexedDB key-value store for large data (the last setup recording).
 export const IDB = {
   p: null,
   open() {
@@ -26,6 +26,15 @@ export const IDB = {
       const rq = db.transaction('kv').objectStore('kv').get(k);
       rq.onsuccess = () => res(rq.result);
       rq.onerror = () => rej(rq.error);
+    });
+  },
+  async del(k) {
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const tx = db.transaction('kv', 'readwrite');
+      tx.objectStore('kv').delete(k);
+      tx.oncomplete = () => res();
+      tx.onerror = () => rej(tx.error);
     });
   },
 };

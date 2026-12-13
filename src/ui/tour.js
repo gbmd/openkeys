@@ -1,8 +1,9 @@
 // "Meet your piano": guided keyboard intro that also calibrates to the user's piano.
 import { FFT, powerSpectrum, subEv } from '../audio/dsp.js';
 import { Mic } from '../audio/mic.js';
-import { MINE, loadMine, trimSample, wavBlob } from '../audio/own-piano.js';
-import { AC } from '../audio/sound.js';
+import { wavBlob } from '../audio/own-piano.js';
+import { AC, sampStat } from '../audio/sound.js';
+import { analyzeNote, buildModel, compact, isModel } from '../audio/timbre.js';
 import { calibrate } from '../engine/calibration.js';
 import { G, loadSong, pause, prepare } from '../engine/engine.js';
 import { freqOf, nm } from '../music/notes.js';
@@ -13,7 +14,7 @@ import { closeSheets, hideMsg, msgBox, showStartMsg, syncUI, toast } from './cor
 import { download, downloadBlob } from './files.js';
 import { $, clamp, now } from '../util.js';
 
-export const TOUR = { on: false, mode: null, keys: [], res: {}, samples: {}, labels: [], idx: 0 };
+export const TOUR = { on: false, mode: null, keys: [], res: {}, fits: {}, labels: [], idx: 0 };
 export const TOUR_NOTES = [60, 36, 38, 40, 43, 45, 48, 50, 55, 57, 64, 67, 72, 79, 84];
 export const TOUR_LEARN = [60, 62, 64, 65, 67, 69, 71, 72];
 export function whereIs(m) {
@@ -66,7 +67,7 @@ export function tourStart() {
     mode: null,
     keys: [],
     res: {},
-    samples: {},
+    fits: {},
     labels: [],
     idx: 0,
     list: TOUR_NOTES,
@@ -313,9 +314,12 @@ export function tourTick(t) {
     }
   } else if (TOUR.mode === 'capture' && t >= TOUR.capAt) {
     const raw = Mic.grab(2.6),
-      tg = TOUR.list[TOUR.idx],
-      s = trimSample(raw);
-    if (s) TOUR.samples[tg] = s;
+      tg = TOUR.list[TOUR.idx];
+    // only the fitted parameters are kept, never the audio (see audio/timbre.js)
+    try {
+      const fit = analyzeNote(raw, AC.sampleRate, tg, { octaves: true });
+      if (fit) TOUR.fits[tg] = compact(fit);
+    } catch (e) {}
     const k = knockOf(raw, tg);
     if (k && TOUR.res[tg]) {
       TOUR.res[tg].knock = +k.toFixed(1);
@@ -366,23 +370,20 @@ export async function tourAnalyze() {
       near = ks.filter(k => Math.abs(k / med - 1) < 0.06);
     P.knock = near.length >= Math.max(3, ks.length * 0.4) ? Math.round(med) : 0;
   }
-  const n = Object.keys(TOUR.samples).length;
+  const model = buildModel(Object.values(TOUR.fits)),
+    n = isModel(model) ? model.n.length : 0;
   Object.assign(P, {
     done: true,
     at: Date.now(),
     notes: R.length,
-    samples: n,
     noiseDb: TOUR.noiseDb,
     report: TOUR.res,
   });
+  delete P.samples;
   if (n) {
-    try {
-      await IDB.put('pianoSamples', { sr, notes: TOUR.samples });
-    } catch (e) {}
-    MINE.loaded = false;
-    MINE.buf.clear();
+    P.timbre = model;
     if (n >= 4) settings.piano = 'mine';
-    loadMine();
+    sampStat();
   }
   const labels = TOUR.labels.map(([s, txt]) => `${s.toFixed(3)}\t${s.toFixed(3)}\t${txt}`).join('\n') + '\n';
   if (chunks.length) {
@@ -402,7 +403,7 @@ export async function tourAnalyze() {
         : `Your piano is ${Math.abs(tn)} cents ${tn < 0 ? 'flat (a bit low)' : 'sharp (a bit high)'}${Math.abs(tn) > 20 ? ', which is normal for an acoustic piano' : ''}. I adjust for that.`;
   tourBox(
     'I know your piano now ✓ · 5/5',
-    `I heard ${R.length} of ${TOUR_NOTES.length} notes. ${tuneTxt} ${n >= 4 ? `Playback now uses your piano's own sound (${n} recorded notes).` : ''} Last step: a 20-second timing check.`,
+    `I heard ${R.length} of ${TOUR_NOTES.length} notes. ${tuneTxt} ${n >= 4 ? `Playback now matches your piano's sound (${n} notes analysed).` : ''} Last step: a 20-second timing check.`,
     [
       [
         '⏱ Timing check',

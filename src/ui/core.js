@@ -162,7 +162,7 @@ export function syncSettings() {
   $('#aiStat').textContent = settings.aiKey ? 'Key saved on this device' : 'No key yet';
   const P = state.piano;
   $('#tourStat').textContent = P.done
-    ? `Done · ${P.notes || 0} notes heard · ${Math.abs(P.tune || 0) < 8 ? 'in tune' : (P.tune > 0 ? '+' : '') + P.tune + ' cents'} · ${P.samples || 0} sounds recorded`
+    ? `Done · ${P.notes || 0} notes heard · ${Math.abs(P.tune || 0) < 8 ? 'in tune' : (P.tune > 0 ? '+' : '') + P.tune + ' cents'} · ${P.timbre ? 'sound matched' : 'sound not matched yet'}`
     : 'Learn the keyboard and let OpenKeys tune itself to your piano (3 min)';
   $('#sTour').textContent = P.done ? 'Redo' : 'Start';
   $('#sLatAuto').checked = settings.latAuto;

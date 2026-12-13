@@ -1,6 +1,7 @@
-// Audio output: AudioContext, synth, grand piano samples, metronome click, previews.
+// Audio output: AudioContext, synth, the piano-matched synth, grand piano samples, metronome click, previews.
 import { Mic } from './mic.js';
-import { MINE, loadMine } from './own-piano.js';
+import { playMatched } from './piano-synth.js';
+import { isModel } from './timbre.js';
 import { freqOf } from '../music/notes.js';
 import { settings, state } from '../state/store.js';
 import { now } from '../util.js';
@@ -18,8 +19,7 @@ export function ensureAudio() {
     comp.connect(AC.destination);
   }
   if (AC.state === 'suspended') AC.resume();
-  if (settings.piano === 'mine') loadMine();
-  else if (settings.piano === 'real') loadSamples();
+  if (settings.piano === 'real') loadSamples();
 }
 export const SAMP = { buf: new Map(), state: 'idle', total: 0 };
 export const SAMP_URL = 'https://tonejs.github.io/audio/salamander/';
@@ -41,11 +41,11 @@ export function sampStat() {
   if (!el) return;
   el.textContent =
     settings.piano === 'mine'
-      ? MINE.buf.size
-        ? `${MINE.buf.size} notes recorded from your piano ✓`
-        : state.piano.samples
-          ? 'Loading your recordings…'
-          : 'Not recorded yet. Run "Set up my piano" above.'
+      ? isModel(state.piano.timbre)
+        ? `Matched to your piano (${state.piano.timbre.n.length} notes analysed) ✓`
+        : state.piano.done
+          ? "Run 'Set up my piano' again to match your piano's sound. Until then: simple synth."
+          : 'Not set up yet. Run "Set up my piano" above. Until then: simple synth.'
       : settings.piano !== 'real'
         ? 'Lightweight, works offline'
         : SAMP.state === 'idle'
@@ -87,12 +87,9 @@ export function tone(m, dur = 0.8, when = 0, vel = 0.8) {
   if (!AC) return null;
   const t = AC.currentTime + when + 0.005;
   Mic.mark(now() + when * 1000, m);
-  const bank =
-    settings.piano === 'mine' && MINE.buf.size
-      ? MINE.buf
-      : settings.piano !== 'synth' && SAMP.buf.size
-        ? SAMP.buf
-        : null;
+  if (settings.piano === 'mine' && isModel(state.piano.timbre))
+    return playMatched(AC, master, state.piano.timbre, m, dur, t, vel, state.piano.tune || 0);
+  const bank = settings.piano === 'real' && SAMP.buf.size ? SAMP.buf : null;
   if (bank) {
     let best = null,
       bd = 1e9;
