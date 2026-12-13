@@ -33,7 +33,7 @@ with sync_playwright() as p:
     # play mode, with deliberate errors and a missed note, for timing fx + heat
     pg.evaluate("closeSheets(); settings.mode='play'; loadSong(findSong('s_ode')); start(); const bps=bpsNow(), b0=G.beat; G.notes.forEach((n,i)=>{ if(i===9) return; const off=(i%5===0?0.12:0)+(i===20?-0.2:0); setTimeout(()=>{ noteOn(i===14?n.m+1:n.m,'key'); setTimeout(()=>noteOff(n.m,'key'),60);}, ((n.t-b0)/bps+off)*1000+15); });")
     pg.wait_for_timeout(6200); pg.screenshot(path=FIX+"/"+"n05_playfx.png")
-    pg.wait_for_timeout(17000)
+    pg.wait_for_function("G.finished", timeout=40000)
     print("play", pg.evaluate("({fin:G.finished,acc:document.querySelector('#rAcc').textContent,timing:document.querySelector('#rTiming').textContent, heat:document.querySelectorAll('#rHeat i').length, loopBtn:document.querySelector('#rLoop').textContent})"))
     pg.screenshot(path=FIX+"/"+"n06_playres.png")
     # loop via results button
