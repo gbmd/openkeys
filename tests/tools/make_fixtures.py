@@ -20,4 +20,5 @@ run("mkreal.py", os.path.join(FIX, "low_phone.wav"), LOW, "1.1", env={"HPF": "35
 run("mkreal.py", os.path.join(FIX, "tour.wav"), TOUR, "3.4", "5.0", env={"HPF": "200", "DETUNE": "-25"})
 run("mkclink.py", os.path.join(FIX, "clinks_then_e4.wav"))
 run("mkxml.py")
+run("mknoise.py", os.path.join(FIX, "noise"))  # noisy piano for tests/tools/eval-noise.mjs
 print("fixtures written to", FIX)

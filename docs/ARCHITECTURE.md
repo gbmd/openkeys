@@ -36,16 +36,33 @@ then `draw()` and `hud()`.
 
 Pure code, no Web Audio, so it runs in the browser and in Node:
 
-1. **Onsets** from the RMS envelope.
+0. **Background model** (`audio/noise.js`, `ADAPT` in `detector.js`). The detector keeps a per-bin noise power
+   spectrum (rumble, fan, mains hum, a fridge's tone). The setup's 3 s quiet phase learns it (`learn: true`);
+   afterwards it follows the room: down fast, up slowly (and slower still while a note sounds, so a held note
+   never becomes "noise"). Every spectrum the note logic looks at (`notePresent`, `tonalShare`, `subEv`,
+   `lowFix`) has `k * noise` subtracted first (floored at 0), so steady hum/fan/fridge tones no longer look
+   like notes and no longer dilute the tonal share of real ones. A scalar floor of the level above 150 Hz is
+   tracked the same way. The profile is stored compactly in `state.piano.noise` (~600 chars) and loaded when the
+   microphone starts, so the first seconds are already adapted.
+1. **Onsets** from the RMS envelope of a 4th-order high-pass at 150 Hz (rumble, 50/100/150 Hz hum and the
+   ~130 Hz key knock do not trigger it). "Loud" is `max(2 x background floor, 0.5 x settings.micSens threshold)`:
+   in a noisy room the threshold follows the noise, in a quiet one quiet notes get through.
 2. **Expected notes first**: the engine tells the detector which notes it waits for. If one of them is
-   clearly present in the spectrum (`notePresent`), it is reported directly. This is robust against key
-   knocks, hum and quiet high notes.
+   clearly present in the (noise-subtracted) spectrum (`notePresent`), it is reported directly. This is robust
+   against key knocks, hum and quiet high notes.
 3. **YIN pitch** for everything else, with a longer second look for low notes, an overtone check that
-   moves octave/fifth errors down (`lowFix`), a tonal-share gate, and rules against knocks (learned
-   frequency), overtones of a ringing note and double triggers.
+   moves octave/fifth errors down (`lowFix`, now also by the odd partials of the lower note, `oddPartials`),
+   a tonal-share gate, and rules against knocks (learned frequency), overtones of a ringing note and double
+   triggers. Pitches up to G#3 must last ~150 ms: a door thump or knock (a short low sine) dies sooner.
 
 `tests/tools/replay.mjs` runs the detector over a recording, so real-world audio from
-"Meet your piano" (WAV + labels) can be used to tune it.
+"Meet your piano" (WAV + labels) can be used to tune it. `tests/tools/eval-noise.mjs` scores a set of
+recordings: asked notes recognised and ghosts (wrong notes, notes in silence), with the asked note expected
+and in free mode. `npm run fixtures` builds noisy test recordings (`tests/tools/mknoise.py`: fan, rumble,
+hum, fridge tone, babble, door bumps at several SNRs); `mknoise.py --mix` mixes a noise kind into your own
+recording. Tunables: `ADAPT` (detector.js), `NOISE` (noise.js). Trade-offs: a spectrum is computed every 3rd
+frame while quiet and every frame while a note sounds (~0.1 ms / frame); low pitches up to G#3 are reported
+~100 ms later in free mode (expected notes are not affected).
 
 ## Piano-matched synth (`src/audio/timbre.js`, `piano-synth.js`)
 
@@ -72,7 +89,8 @@ setup again. `tests/tools/timbre.mjs` fits a setup WAV offline and can render th
 
 ## Saved data
 
-- `localStorage["openkeys.v1"]`: settings, progress, stats, badges, custom songs, latency and piano calibration.
+- `localStorage["openkeys.v1"]`: settings, progress, stats, badges, custom songs, latency and piano calibration
+  (`state.piano`: tuning, knock, low-note thresholds and `noise`, the room's noise spectrum).
 - `state.piano.timbre` (in the same localStorage entry): the fitted piano timbre model, about 1 KB of numbers.
 - IndexedDB `openkeys/kv`: the last setup recording (`calibWav`, `calibLabels`), for download and diagnostics only. An old `pianoSamples` entry (from earlier versions) is deleted on load.
 

@@ -62,6 +62,7 @@ npm run fixtures     # generate test audio/scores (needs python3 + numpy)
 npm run test:e2e     # browser tests (needs: pip install playwright numpy; server running)
 node tests/tools/replay.mjs setup.wav setup-labels.txt   # replay a "Meet your piano" recording
 node tests/tools/timbre.mjs setup.wav setup-labels.txt   # fit the piano-matched synth model to it (--render dir: WAVs + comparison)
+node tests/tools/eval-noise.mjs                           # noise robustness report (after npm run fixtures)
 ```
 
 ### Checks before committing

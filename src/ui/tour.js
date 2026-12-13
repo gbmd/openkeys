@@ -140,6 +140,7 @@ export async function tourListen() {
   tlab('quiet: room noise');
   TOUR.noise = [];
   TOUR.mode = 'noise';
+  Mic.learning = true; // the detector learns the room's noise spectrum (rumble, hum, fan) in these 3 seconds
   TOUR.until = now() + 3000;
   tourBox('Stay quiet for 3 seconds…', 'Measuring the background noise in your room.', [], '');
 }
@@ -290,6 +291,8 @@ export function tourTick(t) {
         thrDb = 20 * Math.log10(nz) + 10;
       settings.micSens = clamp((-30 - thrDb) / 36, 0.15, 1);
       TOUR.noiseDb = Math.round(20 * Math.log10(nz));
+      Mic.learning = false;
+      if (Mic.det) state.piano.noise = Mic.det.exportNoise() || undefined;
       save();
       tlab('quiet end');
       TOUR.idx = 0;
@@ -436,6 +439,7 @@ export async function downloadCalib() {
 }
 export function tourEnd() {
   TOUR.on = false;
+  Mic.learning = false;
   TOUR.mode = null;
   TOUR.keys = [];
   Mic.stopRec();

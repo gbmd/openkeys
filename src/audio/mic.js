@@ -31,6 +31,7 @@ export const Mic = {
   selfPc: -1,
   clickAt: -1e9,
   tourExpect: null,
+  learning: false, // setup's quiet phase: learn the room's noise spectrum instead of listening
   lastVia: null,
   get level() {
     return this.det ? this.det.level : 0;
@@ -87,6 +88,7 @@ export const Mic = {
     this.hp.connect(this.an2);
     this.buf = new Float32Array(4096);
     this.det = new Detector(AC.sampleRate);
+    if (state.piano && state.piano.noise) this.det.importNoise(state.piano.noise); // the room as the setup heard it
     this.spec = new Float32Array(8192);
     this.on = true;
     settings.micOn = true;
@@ -103,6 +105,7 @@ export const Mic = {
       this.src && this.src.disconnect();
     } catch (e) {}
     this.on = false;
+    this.learning = false;
     this.an = null;
     this.det = null;
     settings.micOn = false;
@@ -213,6 +216,7 @@ export const Mic = {
     const P = state.piano || {};
     const out = this.det.process(this.buf, t, {
       thr: this.thr(),
+      learn: this.learning,
       tune: P.tune || 0,
       sub2: P.sub2 || 0.3,
       sub3: P.sub3 || 0.4,
