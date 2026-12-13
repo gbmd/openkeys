@@ -1,0 +1,90 @@
+# AI Coach (plan)
+
+Bring your own OpenRouter key and get advice on how to improve, based on how you actually played.
+
+## What the advice can reasonably be about
+
+Things the app can measure reliably, and a teacher would comment on:
+
+| Topic | Evidence we have |
+| --- | --- |
+| **Rhythm**: rushing / dragging, uneven eighths, dotted rhythms, holding long notes too short | per-note timing offset (ms, Keep tempo mode), note durations from key down/up (MIDI and screen; mic only onsets) |
+| **Wrong-note patterns**: neighbour keys, the same note in the wrong octave, black vs white keys, always the same spot | for every wrong note: expected note(s), played note, bar, beat |
+| **Fingering and hand position**: thumb crossings in scales, stretches, jumps outside the five-finger position | the piece's fingering + where the errors happen (e.g. always at the F after E in a C scale) |
+| **Hesitation / reading**: long waits before certain notes, needing the key hint | wait time per step (Wait mode), hint shown yes/no, drill results |
+| **Hand coordination** | errors when both hands play vs one hand, results with the hand filter |
+| **Practice strategy**: what to loop, what tempo, when to switch Wait → Keep tempo, which piece next | trouble bars, best scores over time, tempo trainer state, course position, streak / minutes |
+| **Dynamics** (MIDI only) | velocities |
+
+Out of scope: tone quality, pedalling, posture (we can't see or measure it reliably). The prompt must say so, and the model must not invent such claims.
+
+## What to send: a symbolic performance report, not audio
+
+No raw audio, FFT or samples. LLMs reason well over compact structured data and badly over spectra; audio would also be large, slow, expensive and more private than needed. The app already turns sound into notes, so we send **notes and timings**:
+
+```jsonc
+{
+  "app": "OpenKeys", "version": 1,
+  "player": { "level_hint": "beginner", "course_step": "12/34", "streak_days": 3, "minutes_total": 95,
+              "input": "mic|midi|screen", "note_names": "letters|german|solfege" },
+  "piece": { "id": "s_ode", "title": "Ode to Joy", "bpm": 96, "beats_per_bar": 4, "hands": "R",
+             "notation": "E4 E4 F4 G4 | G4 F4 E4 D4 | ..." },          // our text format, ≤ ~1500 chars, else first bars
+  "run": { "mode": "wait|play", "speed": 0.75, "loop_bars": [4, 5] | null, "hand": "both|R|L",
+           "accuracy": 86, "hits": 26, "wrong": 4, "missed": 1, "best_streak": 12,
+           "timing_ms": { "mean": 42, "sd": 61, "early": 2, "late": 7 },  // play mode only
+           "bars": [ { "bar": 4, "errors": 3, "mean_ms": 80 } ],          // only bars with something to say
+           "events": [                                                     // capped (~80), most informative first
+             { "bar": 4, "beat": 2.5, "expected": ["D4"], "played": "E4", "kind": "wrong" },
+             { "bar": 6, "beat": 1, "expected": ["C4"], "kind": "late", "ms": 140 },
+             { "bar": 2, "beat": 3, "expected": ["F4"], "kind": "hesitation", "wait_ms": 3200, "hint_shown": true } ] },
+  "history": [ { "date": "2026-12-12", "accuracy": 71, "mode": "wait", "speed": 0.6 } ],   // last ~8 runs of this piece
+  "catalog": [ { "id": "l5", "title": "5 · Black keys" }, ... ]   // ids the model may recommend
+}
+```
+
+Privacy: only this report goes out (shown to the user before sending, collapsible "What is sent"). The key stays in localStorage on the device and is sent only to openrouter.ai.
+
+## What comes back: structured, actionable JSON
+
+Ask for JSON only (OpenRouter `response_format: {type: "json_object"}` where supported; otherwise parse the first `{…}` block):
+
+```jsonc
+{
+  "summary": "one or two sentences, encouraging and specific",
+  "strengths": ["…"],
+  "focus": [ { "title": "Thumb under after E", "why": "4 of your 6 mistakes were at bar 3 …", "how": "…" } ],  // max 3
+  "actions": [                                   // each becomes a button in the app
+    { "type": "loop", "bars": [3, 4], "speed": 0.6, "mode": "wait", "label": "Loop bars 3–4 slowly" },
+    { "type": "song", "id": "sc_c", "label": "Warm up with the C scale" },
+    { "type": "exercise", "title": "Thumb crossing drill", "bpm": 60, "notation": "C4@1 D4@2 E4@3 F4@1 | E4@3 F4@1 E4@3 D4@2 | C4:4" },
+    { "type": "settings", "mode": "play", "speed": 0.75, "label": "Try Keep tempo at 75%" } ],
+  "encouragement": "short closing line"
+}
+```
+
+The app validates everything: song ids must exist, bars within range, speed 0.25–1.5, exercises must parse with `parseNotation` without errors (≤ 64 notes, range A0–C8); invalid actions are dropped silently. An exercise is offered as "Practise this" (saved to My songs when chosen).
+
+## Where it shows up
+
+- **Results sheet**: "🤖 Ask the coach" (after any finished run, also after loop passes via the loop's toast/results).
+- **Practice sheet**: "🤖 Coach check-in" uses the last runs across pieces (overall progress, what to practise this week).
+- A **Coach sheet** renders summary, strengths, focus cards, action buttons and a "What is sent" expander; a spinner while waiting; clear errors (no key, invalid key 401, rate limit 429, network).
+- **Settings → AI coach**: OpenRouter key (password field, "Get a key" link to https://openrouter.ai/keys), model (default a capable, cheap model, free text allowed), "Remove key", short privacy note. Off by default: no key → buttons explain how to enable.
+
+## Data to start recording (engine)
+
+Per run, kept in memory and summarised into the report:
+- wrong notes: `{beat, expected: [midi], played: midi}` (judge() in engine.js already knows both)
+- per-step wait time in Wait mode and whether hints were visible
+- note-off times for durations (G.rec already has on/off)
+- per-piece run history (date, accuracy, mode, speed, loop) persisted in `state.history[songId]` (cap 8 per piece, 200 total)
+
+## Prompting
+
+System prompt: a kind, concrete piano teacher for adult beginners; only use the data given; no claims about tone, posture or pedal; reference bars/beats and note names in the user's naming style; max 3 focus points; prefer actions the app can do; exercises must use the documented notation (include a 6-line cheat sheet) and stay within the piece's hand range; JSON only.
+Keep requests small (≈2–4k input tokens), `max_tokens` ≈ 900, `temperature` 0.4. Headers: `HTTP-Referer` = page URL, `X-Title: OpenKeys`.
+
+## Testing
+
+- Unit: report builder (from a synthetic run), response validator (bad ids, bad notation, out-of-range bars dropped).
+- E2E: Playwright with `page.route('https://openrouter.ai/**')` returning a canned JSON response; check the coach sheet, that buttons trigger loop/song/exercise, and that the request body matches the report and has no audio.
