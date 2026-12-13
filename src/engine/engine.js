@@ -4,7 +4,8 @@ import { AC, click, ensureAudio, stopPreview, tone } from '../audio/sound.js';
 import { COURSE } from '../content/course.js';
 import { genNotes } from '../content/songs.js';
 import { keepAwake } from './wakelock.js';
-import { COL } from '../render/canvas.js';
+import { COL, hintsVisible } from '../render/canvas.js';
+import { recordRun } from '../state/history.js';
 import { persistStorage } from '../state/persist.js';
 import { checkBadges, markDay } from '../state/progress.js';
 import { save, settings, state, today } from '../state/store.js';
@@ -52,7 +53,14 @@ export const G = {
   earFor: -1,
   dayKey: '',
   kbBase: 60,
+  // richer run data for the AI coach (reset with every run)
+  wrongs: [],
+  waits: [],
+  missList: [],
+  srcs: {},
+  lastRun: null,
 };
+const RUN_LOG_MAX = 400;
 export const TOL = 0.3;
 export const EARLY = 0.25;
 export const LATE = 0.32;
@@ -181,6 +189,10 @@ export function resetRun() {
   G.fx = [];
   G.rec = [];
   G.barErr = new Map();
+  G.wrongs = [];
+  G.waits = [];
+  G.missList = [];
+  G.srcs = {};
   G.timing = { perfect: 0, good: 0, early: 0, late: 0, sum: 0, n: 0 };
   G.earFor = -1;
   G.beat = G.loopStart - (effMode() === 'play' && !G.demo ? G.song.beatsPerBar : 1);
@@ -289,6 +301,7 @@ export function advance(dt, t) {
       G.missed++;
       G.streak = 0;
       errAt(n.t);
+      if (G.missList.length < RUN_LOG_MAX) G.missList.push({ beat: n.t, m: n.m });
     }
   }
   if (mode === 'play')
@@ -352,6 +365,7 @@ export function noteOn(m, src, vel = 0.8) {
   if (G.playing && !G.demo && !G.finished) {
     G.rec.push({ t, m, on: true, v: vel });
     res = judge(m, src, t);
+    if (res !== 'neutral') G.srcs[src] = (G.srcs[src] || 0) + 1;
   }
   G.pressed.set(m, { kind: res, until: src === 'mic' ? t + 350 : Infinity, src });
   if (hooks.onNote) hooks.onNote(m, src, res);
@@ -386,6 +400,11 @@ export function judge(m, src, t) {
     G.streak = 0;
     G.stepWrong++;
     errAt(st.t);
+    logWrong(
+      st.t,
+      st.notes.filter(x => x.st === 0).map(x => x.m),
+      m,
+    );
     return 'bad';
   }
   const bps = bpsNow(),
@@ -415,8 +434,32 @@ export function judge(m, src, t) {
   G.wrong++;
   G.streak = 0;
   errAt(jb);
+  {
+    // what was the player probably aiming for: the closest note still waiting near this moment
+    let near = null;
+    for (const n of G.notes) {
+      if (n.t > jb + 1) break;
+      if (
+        n.st === 0 &&
+        n.req &&
+        Math.abs(n.t - jb) <= 1 &&
+        (!near || Math.abs(n.t - jb) < Math.abs(near.t - jb))
+      )
+        near = n;
+    }
+    if (near)
+      logWrong(
+        near.t,
+        G.notes.filter(n => n.st === 0 && n.req && Math.abs(n.t - near.t) < 1e-3).map(n => n.m),
+        m,
+      );
+    else logWrong(Math.max(G.loopStart, jb), [], m);
+  }
   G.fx.push({ txt: '✗', col: COL.bad, m, t0: t });
   return 'bad';
+}
+export function logWrong(beat, expected, played) {
+  if (G.wrongs.length < RUN_LOG_MAX) G.wrongs.push({ beat, expected, played });
 }
 export function timingFx(n, src, t, jb) {
   const dt = (jb - n.t) / bpsNow();
@@ -469,6 +512,14 @@ export function stepCheck(st, src, t) {
       G.hits++;
     }
   if (effMode() === 'wait' && st === G.steps[G.stepIdx] && st.notes.every(n => n.st !== 0)) {
+    if (G.waitSince > 0 && G.waits.length < RUN_LOG_MAX)
+      G.waits.push({
+        beat: st.t,
+        expected: st.notes.map(n => n.m),
+        wait_ms: Math.round(Math.min(20000, Math.max(0, t - G.waitSince))),
+        hint: hintsVisible(t),
+        wrong: G.stepWrong,
+      });
     G.stepIdx++;
     G.lastAdvance = t;
     G.waitSince = 0;
@@ -481,6 +532,69 @@ export function scoreNow() {
   const den = effMode() === 'wait' ? G.hits + G.wrong : tot + G.wrong * 0.5;
   return den ? Math.min(100, Math.round((100 * G.hits) / den)) : 0;
 }
+/** Plain-data copy of the run that just ended, for the AI coach (see src/coach/report.js). */
+export function snapshotRun(acc) {
+  const s = G.song,
+    on = new Map(),
+    open = new Map();
+  for (const e of G.rec) {
+    if (e.on) {
+      const o = { t: e.t, m: e.m, off: null, v: e.v };
+      if (!on.has(e.t)) on.set(e.t, o);
+      open.set(e.m, o);
+    } else if (open.has(e.m)) {
+      open.get(e.m).off = e.t;
+      open.delete(e.m);
+    }
+  }
+  const bps = bpsNow(),
+    src = Object.entries(G.srcs).sort((a, b) => b[1] - a[1])[0];
+  return {
+    at: Date.now(),
+    songId: s.id,
+    title: s.title,
+    bpm: s.bpm,
+    beatsPerBar: s.beatsPerBar,
+    pieceNotes: (s.gen ? G.genCache || [] : s.notes).map(n => ({
+      t: n.t,
+      d: n.d,
+      m: n.m,
+      h: n.h || (n.m < 60 ? 'L' : 'R'),
+    })),
+    mode: effMode(),
+    speed: settings.speed,
+    hand: settings.hand,
+    hint: settings.hint,
+    bps,
+    loop: G.loop ? [G.loop.a, G.loop.b] : null,
+    bars: G.bars,
+    acc: acc == null ? scoreNow() : acc,
+    hits: G.hits,
+    wrong: G.wrong,
+    missed: G.missed,
+    best: G.best,
+    timing: { ...G.timing },
+    barErr: [...G.barErr.entries()],
+    input: src ? src[0] : null,
+    wrongs: G.wrongs.slice(),
+    waits: G.waits.slice(),
+    missList: G.missList.slice(),
+    notes: G.notes
+      .filter(n => n.req)
+      .map(n => {
+        const o = n.hitAt != null ? on.get(n.hitAt) : null;
+        return {
+          t: n.t,
+          d: n.d,
+          m: n.m,
+          h: n.h,
+          st: n.st,
+          dt: n.dt == null ? null : n.dt,
+          held: o && o.off != null ? Math.round(((o.off - o.t) / 1000) * 1000) / 1000 : null,
+        };
+      }),
+  };
+}
 export function tempoTrainer(acc) {
   if (!settings.autoSpeed || acc < 90 || settings.speed >= 1 - 1e-6) return '';
   settings.speed = Math.min(1, Math.round((settings.speed + 0.05) * 100) / 100);
@@ -492,6 +606,7 @@ export function loopPass() {
   const acc = scoreNow();
   G.loopPass++;
   G.take = G.rec.slice();
+  G.lastRun = snapshotRun(acc);
   markDay();
   const sp = tempoTrainer(acc);
   toast(`🔁 Pass ${G.loopPass}: ${acc}%` + (sp ? ' · ' + sp : ''), 2400);
@@ -539,6 +654,18 @@ export function finish() {
   p.stars = Math.max(p.stars, stars);
   p.last = Date.now();
   state.progress[s.id] = p;
+  G.lastRun = snapshotRun(acc);
+  recordRun(state, s.id, {
+    ts: G.lastRun.at,
+    d: today(),
+    acc,
+    mode,
+    speed: settings.speed,
+    hand: settings.hand,
+    loop: G.lastRun.loop,
+    wrong: G.wrong,
+    missed: G.missed,
+  });
   markDay();
   persistStorage(true);
   const notes = [];

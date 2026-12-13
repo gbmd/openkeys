@@ -3,6 +3,7 @@ import { BADGES, CATS, COURSE } from '../content/course.js';
 import { G, loadSong } from '../engine/engine.js';
 import { allSongs, courseNext, dayStreak, findSong, starsOf } from '../state/progress.js';
 import { dayKeyAgo, settings, state, today } from '../state/store.js';
+import { openCoach } from './coach.js';
 import { closeSheets, keepSafe, songTitle } from './core.js';
 import { pickFile } from './data-io.js';
 import { openEditor } from './editor.js';
@@ -140,6 +141,10 @@ export function renderLib() {
     };
     cr.appendChild(b);
   }
+  const cb = document.createElement('button');
+  cb.textContent = '🤖 Coach check-in';
+  cb.onclick = () => openCoach('checkin');
+  cr.appendChild(cb);
   addKeepSafeButton(cr);
   document
     .querySelectorAll('#libTabs button')

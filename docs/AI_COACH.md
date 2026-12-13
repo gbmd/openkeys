@@ -1,4 +1,16 @@
-# AI Coach (plan)
+# AI Coach
+
+**Status: implemented** (`src/coach/`, `src/ui/coach.js`; tests in `tests/unit/coach.test.js` and `tests/e2e/coach.py`). The rest of this page is the original plan; deviations are listed here.
+
+Deviations and details:
+- Report: extra fields `task` (`run` | `checkin`), `piece.bars`, `piece.notation_bars` (when the notation was cut, e.g. `"1-24 of 40"`), `run.hint_setting`, `run.event_counts`, `run.events_truncated`, `run.wait_ms` (Wait mode summary) and `off_by` (semitones) on wrong-note events. Extra event kinds: `missed`, `extra` (a note when none was expected), `early`, `short_hold` (long notes released too early, MIDI / screen / keyboard only). The notation is cut after the last whole bar that fits ~1500 characters (up to ~3000 if the loop being practised needs it). Note names in events follow the player's naming style.
+- Check-in report: `recent` (last 20 runs), `pieces`, `week.minutes`, `next_in_course`, catalog; no notation.
+- `loop` actions may carry an optional `id` (needed in a check-in, where there is no current piece).
+- Loop passes update `G.lastRun` but are not added to `state.history` (they would flood the 8 slots); only finished runs are. There is no coach button on the loop toast; start a normal run to get one.
+- "What is sent" shows the exact report and the system prompt. The sheet opens and sends right when the button is pressed (the button is the consent); the data is visible while waiting.
+- The sheet opens on top of the results / Practice sheet; closing it returns there. HTTP 400/404 are reported as "model not known".
+- Default model `openai/gpt-4o-mini`; the key and model are in `settings` (`aiKey`, `aiModel`), the key is excluded from save files and from the import.
+
 
 Bring your own OpenRouter key and get advice on how to improve, based on how you actually played.
 

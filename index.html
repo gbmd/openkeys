@@ -281,6 +281,49 @@
             <option value="45">45 min</option>
           </select>
         </div>
+        <h4 id="aiSec">AI coach (optional)</h4>
+        <p class="muted" id="aiHint">
+          Get advice on your last run from an AI teacher. You bring your own
+          <a href="https://openrouter.ai/keys" target="_blank" rel="noopener">OpenRouter key</a>. Off until
+          you add one.
+        </p>
+        <div class="set">
+          <span>OpenRouter key<small id="aiStat">No key yet</small></span
+          ><input
+            id="sAiKey"
+            class="wide"
+            type="password"
+            placeholder="sk-or-…"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+        </div>
+        <div class="set">
+          <span>Model<small>Any OpenRouter model id, e.g. a free one or a stronger paid one</small></span
+          ><input
+            id="sAiModel"
+            class="wide"
+            list="aiModels"
+            autocomplete="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <datalist id="aiModels">
+            <option value="openai/gpt-4o-mini"></option>
+            <option value="anthropic/claude-3.5-haiku"></option>
+            <option value="google/gemini-2.0-flash-001"></option>
+          </datalist>
+        </div>
+        <div class="row">
+          <a class="btn" href="https://openrouter.ai/keys" target="_blank" rel="noopener">Get a key ↗</a
+          ><button id="sAiRemove">Remove key</button>
+        </div>
+        <p class="muted">
+          Privacy: when you ask the coach, only a short summary of your run (note names, bars, timings, no
+          audio) goes to openrouter.ai and the model you chose. The key stays in this browser and is never
+          included in save files.
+        </p>
         <h4>Your data</h4>
         <p class="muted">
           Progress, badges and your own songs are saved in this browser automatically. Download a save file to
@@ -328,9 +371,31 @@
           ><button id="rLib">Course</button>
         </div>
         <div class="row center">
-          <button id="rLoop" hidden></button><button id="rTake">▶ Hear my take</button
-          ><button id="rMidi">⤓ Save take (MIDI)</button>
+          <button id="rLoop" hidden></button><button id="rCoach">🤖 Ask the coach</button
+          ><button id="rTake">▶ Hear my take</button><button id="rMidi">⤓ Save take (MIDI)</button>
         </div>
+      </div>
+    </div>
+
+    <!-- AI coach -->
+    <div class="sheet" id="sCoach" hidden>
+      <div class="panel">
+        <div class="ph">
+          <h2>🤖 Your coach</h2>
+          <button class="x ib">✕</button>
+        </div>
+        <div id="coachBody"></div>
+        <details id="coachSent">
+          <summary>What is sent</summary>
+          <p class="muted">
+            Only this summary of your playing goes to OpenRouter (no audio, no name, no key in the text), plus
+            the instructions for the coach.
+          </p>
+          <div class="muted">Your data</div>
+          <pre id="coachJson"></pre>
+          <div class="muted">Instructions</div>
+          <pre id="coachSys"></pre>
+        </details>
       </div>
     </div>
 

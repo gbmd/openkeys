@@ -42,6 +42,11 @@ import * as m27 from './ui/loop.js';
 import * as m28 from './ui/share.js';
 import * as m29 from './ui/tour.js';
 import * as m30 from './util.js';
+import * as m31 from './ui/coach.js';
+import * as m32 from './coach/report.js';
+import * as m33 from './coach/validate.js';
+import * as m34 from './coach/openrouter.js';
+import * as m35 from './state/history.js';
 
 // Debug / test access. window.OpenKeys holds every module. On localhost or with ?debug,
 // all exports are also available as live globals (e.g. G, settings, loadSong) in the console.
@@ -77,6 +82,11 @@ const MODULES = {
   'ui/share': m28,
   'ui/tour': m29,
   util: m30,
+  'ui/coach': m31,
+  'coach/report': m32,
+  'coach/validate': m33,
+  'coach/openrouter': m34,
+  'state/history': m35,
 };
 window.OpenKeys = MODULES;
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || /[?&]debug\b/.test(location.search)) {

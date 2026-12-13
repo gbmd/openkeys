@@ -20,6 +20,8 @@ export const DEF = {
   autoSpeed: false,
   keyChoices: true,
   latAuto: true,
+  aiKey: '',
+  aiModel: 'openai/gpt-4o-mini',
 };
 export function freshState() {
   return {
@@ -32,6 +34,7 @@ export function freshState() {
     adaptive: { sight: 1 },
     lat: {},
     piano: { done: false, tune: 0 },
+    history: {},
   };
 }
 export function loadState() {
@@ -49,6 +52,7 @@ export function loadState() {
         adaptive: { ...f.adaptive, ...(s.adaptive || {}) },
         lat: s.lat || {},
         piano: { ...f.piano, ...(s.piano || {}) },
+        history: s.history && typeof s.history === 'object' && !Array.isArray(s.history) ? s.history : {},
       };
       if (s.settings && s.settings.showStaff === false && !s.settings.view) st.settings.view = 'falling';
       delete st.settings.showStaff;

@@ -3,6 +3,7 @@ import { G, loadSong } from '../engine/engine.js';
 import { parseMidi } from '../import/midi-file.js';
 import { parseMusicXML, unzipScore } from '../import/musicxml.js';
 import { parseNotation, stripHeader, toNotation } from '../music/notation.js';
+import { mergeHistory } from '../state/history.js';
 import { addCustom, customSong } from '../state/progress.js';
 import { DEF, save, settings, state, today } from '../state/store.js';
 import { closeSheets, practiceChanged, syncUI, toast } from './core.js';
@@ -17,12 +18,13 @@ export function exportSave() {
         app: 'openkeys',
         v: 1,
         exported: new Date().toISOString(),
-        settings,
+        settings: { ...settings, aiKey: undefined }, // the OpenRouter key never leaves this device
         progress: state.progress,
         custom: state.custom,
         stats: state.stats,
         badges: state.badges,
         adaptive: state.adaptive,
+        history: state.history,
       },
       null,
       1,
@@ -41,7 +43,7 @@ export function importJson(j) {
   if (j && (j.app === 'openkeys' || j.progress || j.custom)) {
     if (j.settings)
       for (const k of Object.keys(DEF))
-        if (k in j.settings && k !== 'micOn' && k !== 'midi') settings[k] = j.settings[k];
+        if (k in j.settings && k !== 'micOn' && k !== 'midi' && k !== 'aiKey') settings[k] = j.settings[k];
     let np = 0;
     for (const [k, v] of Object.entries(j.progress || {})) {
       const o = state.progress[k];
@@ -71,6 +73,7 @@ export function importJson(j) {
       if (j.stats.goalDay > S.goalDay) S.goalDay = j.stats.goalDay;
     }
     for (const [k, v] of Object.entries(j.badges || {})) if (!state.badges[k]) state.badges[k] = v;
+    if (j.history) mergeHistory(state, j.history);
     if (j.adaptive) state.adaptive.sight = Math.max(state.adaptive.sight || 1, j.adaptive.sight || 1);
     save();
     syncUI();

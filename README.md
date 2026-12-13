@@ -16,6 +16,7 @@ Made for people who have never played and can't read music yet.
 - **Loop practice** of chosen bars, a tempo trainer that speeds up as you get it right, and a per-bar mistakes report after each run
 - **Record yourself**: listen back or save your take as a MIDI file
 - **Your own music**: import MusicXML (`.musicxml`, `.mxl` from MuseScore), MIDI files, or type notes in a simple text format; share a song as a link
+- **AI coach (optional)**: bring your own [OpenRouter](https://openrouter.ai) key and get advice on your last run or a check-in over recent pieces, with buttons that loop the trouble bars, open a piece or save a practice exercise. Only a short note-and-timing summary is sent (no audio), and you can see exactly what before it goes. See [docs/AI_COACH.md](docs/AI_COACH.md)
 - **Motivation**: daily goal, streaks, 14-day chart, badges
 - **Your data stays local**: everything is saved in the browser; download and load a save file to back up or move devices
 
@@ -35,6 +36,7 @@ src/music/          note names, text song format
 src/content/        built-in songs, lessons, course, badges
 src/import/         MIDI and MusicXML readers
 src/state/          saved state, progress, IndexedDB
+src/coach/          AI coach: report builder, OpenRouter client, answer validator
 src/audio/          sound output, DSP, note detector, microphone
 src/input/          screen / computer keyboard, MIDI
 src/engine/         practice engine, calibration, recordings

@@ -10,6 +10,7 @@ TESTS = [
     ["timing.py"],
     ["setup_tour.py"],
     ["key_choice.py"],
+    ["coach.py"],
 ]
 failed = 0
 for t in TESTS:

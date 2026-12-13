@@ -58,6 +58,7 @@ $('#sReset').onclick = () => {
   if (confirm('Reset all scores, stars, badges and stats? Your own songs are kept.')) {
     state.lat = {};
     state.progress = {};
+    state.history = {};
     state.stats = { practiceSec: 0, days: [], daily: {}, goalDay: '' };
     state.badges = {};
     state.adaptive = { sight: 1 };

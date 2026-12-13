@@ -29,6 +29,7 @@ then `draw()` and `hud()`.
 | `src/input/` | Pointer/computer keyboard and Web MIDI input |
 | `src/engine/` | Practice engine (timing, judging, loops, latency), calibration, recordings |
 | `src/render/` | Canvas drawing: falling notes, keyboard, grand staff |
+| `src/coach/` | AI coach: `report.js` (run / check-in report, pure), `openrouter.js` (request, system prompt, JSON extraction, errors), `validate.js` (checks the answer against the app, pure) |
 | `src/ui/` | Sheets and dialogs: library, editor, import/export, loop, settings wiring, the setup tour |
 
 ## Note detection (`src/audio/detector.js`)
@@ -50,6 +51,17 @@ Pure code, no Web Audio, so it runs in the browser and in Node:
 
 - `localStorage["openkeys.v1"]`: settings, progress, stats, badges, custom songs, latency and piano calibration.
 - IndexedDB `openkeys/kv`: recorded piano samples (`pianoSamples`) and the last setup recording (`calibWav`, `calibLabels`).
+
+- `settings.aiKey` / `settings.aiModel`: OpenRouter key and model for the AI coach. The key is never written to save files.
+- `state.history[songId]`: the last 8 runs per piece (200 in total), the coach's "how did it go before" data.
+
+## AI coach
+
+See [AI_COACH.md](AI_COACH.md). `engine.finish()` stores `G.lastRun = snapshotRun()` (wrong notes with expected / played / beat,
+wait time per step and whether hints were visible, timing per note, note durations) and appends to `state.history`.
+`ui/coach.js` builds the report (`coach/report.js`), shows it under "What is sent", calls OpenRouter
+(`coach/openrouter.js`), validates the answer (`coach/validate.js`) and renders cards and action buttons.
+Nothing is sent unless the user presses "Ask the coach" / "Coach check-in" and has entered a key.
 
 ## Debugging
 

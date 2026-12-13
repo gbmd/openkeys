@@ -157,6 +157,9 @@ export function syncSettings() {
   $('#sGoal').value = String(settings.dailyGoal);
   $('#sAuto').checked = settings.autoSpeed;
   $('#sKeyChoice').checked = settings.keyChoices;
+  $('#sAiKey').value = settings.aiKey || '';
+  $('#sAiModel').value = settings.aiModel || '';
+  $('#aiStat').textContent = settings.aiKey ? 'Key saved on this device' : 'No key yet';
   const P = state.piano;
   $('#tourStat').textContent = P.done
     ? `Done · ${P.notes || 0} notes heard · ${Math.abs(P.tune || 0) < 8 ? 'in tune' : (P.tune > 0 ? '+' : '') + P.tune + ' cents'} · ${P.samples || 0} sounds recorded`
