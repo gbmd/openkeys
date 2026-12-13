@@ -1,0 +1,2 @@
+# Fake OpenRouter key used by the mocked coach test (commit before it was marked gitleaks:allow)
+28ab7f292734dd869038210c61ebc8f9691380b6:tests/e2e/coach.py:generic-api-key:8
