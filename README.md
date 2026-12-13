@@ -21,8 +21,45 @@ Made for people who have never played and can't read music yet.
 
 ## Run it
 
-- **GitHub Pages**: Settings → Pages → Deploy from branch → `main` / root. The app is then at `https://<user>.github.io/openkeys/`.
-- **Locally**: `python3 -m http.server` in this folder, then open http://localhost:8000. The microphone needs https or localhost, so opening the file directly only works without the mic.
+- **GitHub Pages**: Settings → Pages → Deploy from branch → `main` / root. No build step: the repo is the site.
+- **Locally**: `npm install` once, then `npm run dev` and open http://localhost:8123.
+  (Any static server works, e.g. `python3 -m http.server 8123`. The microphone needs https or localhost.)
+
+## Project structure
+
+```
+index.html          markup only
+css/app.css         styles
+src/main.js         entry point and frame loop
+src/music/          note names, text song format
+src/content/        built-in songs, lessons, course, badges
+src/import/         MIDI and MusicXML readers
+src/state/          saved state, progress, IndexedDB
+src/audio/          sound output, DSP, note detector, microphone
+src/input/          screen / computer keyboard, MIDI
+src/engine/         practice engine, calibration, recordings
+src/render/         canvas drawing
+src/ui/             dialogs, library, editor, setup tour, controls
+tests/unit/         Vitest unit tests (npm test)
+tests/e2e/          browser tests with a fake microphone (Playwright, Python)
+tests/tools/        fixture generators and the recording replay tool
+docs/               architecture notes
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how the pieces fit together.
+
+## Development
+
+```
+npm install
+npm run dev          # local server on :8123
+npm test             # unit tests (Vitest)
+npm run lint         # ESLint
+npm run format       # Prettier
+npm run fixtures     # generate test audio/scores (needs python3 + numpy)
+npm run test:e2e     # browser tests (needs: pip install playwright numpy; server running)
+node tests/tools/replay.mjs setup.wav setup-labels.txt   # replay a "Meet your piano" recording
+```
 
 ## Writing songs
 
@@ -39,24 +76,6 @@ LH: C3:4 | C3:4 | G2:4
 - `:2` length in beats (`:1/2`, `:3/2` …), default 1
 - `C4+E4+G4` chord, `R` rest, `@3` finger number
 - `RH:` / `LH:` start a hand's line; both hands run in parallel. `|` bar lines are optional, `//` comments.
-
-## Tests
-
-`tests/` has the Playwright scripts used during development, including a microphone test that feeds generated piano audio into Chrome as a fake mic:
-
-```
-cd tests
-python3 mkwav.py mary.wav "64 62 60 62 64 64 64 62 62 62 64 67 67 64 62 60 62 64 64 64 64 62 62 64 62 60" 0.55
-python3 mkxml.py
-(cd .. && python3 -m http.server 8123 &)
-python3 tmic.py mary.wav s_mary 20      # mic detection
-python3 t2.py                           # features
-python3 t3.py                           # timing / calibration
-python3 mkreal.py r.wav "38 50 57 38" 1.1 && python3 tlow.py r.wav "D2 D3 A3 D2" 8   # realistic low notes (HPF=, DETUNE=, SEED= env vars)
-python3 mkreal.py tour.wav "60 36 38 40 43 45 48 50 55 57 64 67 72 79 84" 3.4 5.0 && python3 ttour.py   # full setup run
-```
-
-They need `pip install playwright numpy` and `playwright install chromium` (or set `CHROME=/path/to/chrome`).
 
 ## Credits
 

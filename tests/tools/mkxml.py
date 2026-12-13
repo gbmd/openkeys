@@ -1,3 +1,5 @@
+import os
+FIX=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),'fixtures')
 import zipfile
 xml='''<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
@@ -24,7 +26,7 @@ xml='''<?xml version="1.0" encoding="UTF-8"?>
 <note><pitch><step>C</step><octave>5</octave></pitch><duration>6</duration><voice>1</voice><staff>1</staff></note>
 </measure>
 </part></score-partwise>'''
-open('test.musicxml','w').write(xml)
-with zipfile.ZipFile('test.mxl','w',zipfile.ZIP_DEFLATED) as z:
+open(os.path.join(FIX,'test.musicxml'),'w').write(xml)
+with zipfile.ZipFile(os.path.join(FIX,'test.mxl'),'w',zipfile.ZIP_DEFLATED) as z:
     z.writestr('META-INF/container.xml','<?xml version="1.0"?><container><rootfiles><rootfile full-path="score.xml" media-type="application/vnd.recordare.musicxml+xml"/></rootfiles></container>')
     z.writestr('score.xml',xml.replace('Test Piece','Zipped Piece'))

@@ -1,0 +1,27 @@
+{
+  "name": "openkeys",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Free piano trainer that runs in the browser: microphone and MIDI input, falling notes, sheet music, course and drills.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 8123",
+    "serve": "vite preview --port 8123 --outDir .",
+    "lint": "eslint src tests/unit",
+    "format": "prettier --write src css tests/unit index.html",
+    "format:check": "prettier --check src css tests/unit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fixtures": "python3 tests/tools/make_fixtures.py",
+    "test:e2e": "python3 tests/e2e/run_all.py"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "happy-dom": "^15.0.0",
+    "prettier": "^3.3.0",
+    "vite": "^5.4.0",
+    "vitest": "^2.1.0"
+  }
+}
