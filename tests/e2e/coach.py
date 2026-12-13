@@ -7,8 +7,7 @@ from common import URL, CHROME
 
 KEY = "sk-or-test-1234567890"
 CANNED = {
-    "summary": "Good steady run: 3 slips, all around bar 2.",
-    "strengths": ["Steady tempo", "Right hand fingering"],
+    "summary": "Steady run, with 3 slips around bar 2.",
     "focus": [{"title": "Bar 2 needs care", "why": "You played E4 where F4 was expected.", "how": "Loop it slowly."}],
     "actions": [
         {"type": "loop", "bars": [2, 3], "speed": 0.6, "mode": "wait", "label": "Loop bars 2-3 slowly"},
@@ -18,8 +17,12 @@ CANNED = {
         {"type": "loop", "bars": [90, 99], "label": "INVALID loop"},
         {"type": "exercise", "title": "bad", "notation": "C4 Q9", "label": "INVALID exercise"},
     ],
-    "encouragement": "Keep going!",
 }
+SHORT = {"summary": "Clean and steady, nicely done.",
+         "actions": [{"type": "settings", "mode": "play", "speed": 0.9, "label": "Try Keep tempo at 90%"}]}
+FOLLOW = ("Hold each key until the next beat starts, and count the length out loud.\n\n```json\n"
+          '{"type":"loop","bars":[2,3],"speed":0.6,"mode":"wait","label":"Loop bars 2-3 slowly"}\n```')
+answers = {"first": CANNED}
 reqs = []
 fails = []
 def check(name, ok, info=""):
@@ -28,8 +31,11 @@ def check(name, ok, info=""):
 
 def route(r):
     reqs.append(r.request)
+    b = json.loads(r.request.post_data)
+    content = json.dumps(answers["first"]) if "response_format" in b else answers["follow"]
     r.fulfill(status=200, content_type="application/json",
-              body=json.dumps({"choices": [{"message": {"role": "assistant", "content": json.dumps(CANNED)}}]}))
+              body=json.dumps({"choices": [{"message": {"role": "assistant", "content": content}}]}))
+answers["follow"] = FOLLOW
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=CHROME, args=["--autoplay-policy=no-user-gesture-required"])
@@ -65,7 +71,7 @@ with sync_playwright() as p:
     rq = reqs[0]; body = json.loads(rq.post_data)
     check("endpoint+auth header", rq.url == "https://openrouter.ai/api/v1/chat/completions" and rq.headers.get("authorization") == "Bearer " + KEY)
     check("headers", rq.headers.get("x-title") == "OpenKeys" and "referer" in {k.lower() for k in rq.headers} or "http-referer" in rq.headers)
-    check("body params", body["response_format"] == {"type": "json_object"} and body["max_tokens"] == 900 and body["temperature"] == 0.4 and body["model"] == "openai/gpt-4o-mini")
+    check("body params", body["response_format"] == {"type": "json_object"} and body["max_tokens"] == 1600 and body["temperature"] == 0.4 and body["model"] == "openai/gpt-4o-mini")
     report = json.loads(body["messages"][1]["content"])
     check("key not in body", KEY not in rq.post_data)
     check("report basics", report["piece"]["id"] == "s_ode" and report["run"]["mode"] == "wait" and report["run"]["wrong"] == 3 and len(report["catalog"]) >= 30, json.dumps(report["run"])[:200])
@@ -78,6 +84,58 @@ with sync_playwright() as p:
     acts = pg.eval_on_selector_all("#coachBody .row button", "b=>b.map(x=>x.textContent)")
     check("invalid actions dropped (3 buttons)", len(acts) == 3 and not any("INVALID" in a for a in acts), str(acts))
     pg.screenshot(path="/tmp/coach.png")
+    check("no strengths/encouragement needed", pg.locator("#coachBody h4", has_text="Going well").count() == 0 and pg.locator("#coachBody .muted").count() == 0)
+    check("chat shown with chips", pg.is_visible("#coachChat") and pg.locator("#coachChips button").count() >= 2 and pg.get_attribute("#coachQ", "placeholder").startswith("Ask a follow-up"))
+
+    # follow-up chat: mock returns text + a json action block
+    n_before = len(reqs)
+    pg.fill("#coachQ", "How do I hold the note longer?"); pg.click("#coachSend")
+    pg.wait_for_selector("#coachMsgs .cmsg.bot button[data-action=loop]", timeout=5000)
+    check("one follow-up request", len(reqs) == n_before + 1)
+    fb = json.loads(reqs[-1].post_data)
+    roles = [m["role"] for m in fb["messages"]]
+    check("follow-up: no response_format", "response_format" not in fb)
+    check("follow-up: previous turns in the request", roles == ["system", "user", "assistant", "system", "user"]
+          and json.loads(fb["messages"][1]["content"]) == report
+          and json.loads(fb["messages"][2]["content"])["summary"] == CANNED["summary"]
+          and fb["messages"][4]["content"] == "How do I hold the note longer?", str(roles))
+    check("bubbles rendered", pg.locator("#coachMsgs .cmsg.me").inner_text() == "How do I hold the note longer?"
+          and "Hold each key" in pg.locator("#coachMsgs .cmsg.bot").inner_text() and "```" not in pg.locator("#coachMsgs .cmsg.bot").inner_text())
+    check("chips hidden after asking", not pg.is_visible("#coachChips"))
+    sent = pg.evaluate("document.querySelector('#coachFollow').textContent")
+    check("'What is sent' shows follow-up messages", "How do I hold the note longer?" in sent and not pg.evaluate("document.querySelector('#coachFollowBox').hidden"))
+    # second question carries the first exchange
+    pg.fill("#coachQ", "Why?"); pg.press("#coachQ", "Enter")
+    pg.wait_for_function("document.querySelectorAll('#coachMsgs .cmsg.bot').length==2 && !document.querySelector('#coachMsgs .spin')", timeout=5000)
+    f2 = json.loads(reqs[-1].post_data)["messages"]
+    check("second follow-up has previous exchange", [m["role"] for m in f2][4:] == ["user", "assistant", "user"] and "Hold each key" in f2[5]["content"] and f2[6]["content"] == "Why?")
+    pg.screenshot(path="/tmp/coach_chat_long.png")
+    # the action button works
+    pg.click("#coachMsgs .cmsg.bot button[data-action=loop]"); pg.wait_for_timeout(300)
+    check("follow-up action runs", pg.evaluate("G.loop && G.loop.a===2 && G.loop.b===3") and pg.evaluate("document.querySelector('#sCoach').hidden"))
+    pg.evaluate("pause(); clearLoop(); openSheet('sRes')")
+    # error inline: the question comes back into the input
+    pg.unroute("https://openrouter.ai/**")
+    pg.route("https://openrouter.ai/**", lambda r: r.fulfill(status=429, content_type="application/json", body='{"error":{"message":"slow"}}'))
+    pg.click("#rCoach")
+    pg.wait_for_selector("#coachBody .coach-err")
+    pg.unroute("https://openrouter.ai/**"); pg.route("https://openrouter.ai/**", route)
+    pg.click("#coachBody button.pri"); pg.wait_for_selector("#coachBody .coach-card")
+    check("chat reset on a new answer", pg.locator("#coachMsgs .cmsg").count() == 0)
+    pg.unroute("https://openrouter.ai/**")
+    pg.route("https://openrouter.ai/**", lambda r: r.fulfill(status=429, content_type="application/json", body='{"error":{"message":"slow"}}'))
+    pg.fill("#coachQ", "Why?"); pg.click("#coachSend")
+    pg.wait_for_selector("#coachMsgs .cmsg.err")
+    check("inline error, question kept", "Too many" in pg.inner_text("#coachMsgs .cmsg.err") and pg.input_value("#coachQ") == "Why?")
+    pg.unroute("https://openrouter.ai/**"); pg.route("https://openrouter.ai/**", route)
+
+    # screenshot: short answer + one follow-up exchange
+    answers["first"] = SHORT; answers["follow"] = "Yes: try Keep tempo at a slightly slower speed first, then build up."
+    pg.evaluate("closeSheets(); openSheet('sRes')"); pg.click("#rCoach"); pg.wait_for_selector("#coachChat:not([hidden])")
+    pg.click("#coachChips button >> nth=2"); pg.wait_for_function("document.querySelectorAll('#coachMsgs .cmsg.bot').length==1 && !document.querySelector('#coachMsgs .spin')")
+    pg.screenshot(path="/tmp/coach_chat.png")
+    answers["first"] = CANNED
+    pg.evaluate("closeSheets(); openSheet('sRes')"); pg.click("#rCoach"); pg.wait_for_selector("#coachBody .coach-card")
 
     # loop button
     pg.click("#coachBody button[data-action=loop]"); pg.wait_for_timeout(300)

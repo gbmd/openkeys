@@ -1,8 +1,16 @@
 // The Coach sheet: asks the AI coach about the last run (or a check-in over recent pieces) and shows
 // the answer with buttons that start loops, open pieces, save exercises and change practice settings.
 import { buildCatalog, buildCheckinReport, buildRunReport } from '../coach/report.js';
-import { DEFAULT_MODEL, askCoach, buildMessages } from '../coach/openrouter.js';
-import { validateCoach } from '../coach/validate.js';
+import {
+  DEFAULT_MODEL,
+  MAX_FOLLOWUPS,
+  askCoach,
+  askFollowup,
+  buildFollowupMessages,
+  buildMessages,
+  extractAction,
+} from '../coach/openrouter.js';
+import { clampText, validateAction, validateCoach } from '../coach/validate.js';
 import { BUILTIN } from '../content/songs.js';
 import { COURSE } from '../content/course.js';
 import { G, loadSong, setLoop } from '../engine/engine.js';
@@ -13,7 +21,10 @@ import { armChoices, disarmChoices } from './key-choice.js';
 import { $ } from '../util.js';
 
 let token = 0,
-  ctl = null;
+  ctl = null,
+  fctl = null,
+  conv = null; // follow-up chat of the open sheet (memory only): { report, ctx, first, turns, busy }
+const CHIPS = ['Why?', 'Give me an easier exercise', 'What should I practise next?'];
 
 export function hasKey() {
   return !!(settings.aiKey && settings.aiKey.trim());
@@ -75,6 +86,7 @@ export function openCoach(kind) {
   const my = ++token;
   if (ctl) ctl.abort();
   ctl = new AbortController();
+  resetChat();
   disarmChoices('sheet');
   const report = makeReport(kind);
   $('#coachJson').textContent = JSON.stringify(report, null, 1);
@@ -100,6 +112,7 @@ export function openCoach(kind) {
       const v = validateCoach(raw, ctx);
       if (!v.data) throw new Error('The coach did not say anything I can use. Try again.');
       render(body, v.data);
+      startChat(report, ctx, raw);
     })
     .catch(e => {
       if (my !== token || (e && e.code === 'abort')) return;
@@ -126,13 +139,13 @@ function renderError(body, msg, kind) {
 function render(body, d) {
   body.innerHTML = '';
   if (d.summary) body.appendChild(el('p', 'coach-sum', d.summary));
-  if (d.strengths.length) {
+  if (d.strengths && d.strengths.length) {
     body.appendChild(el('h4', null, 'Going well'));
     const ul = el('ul', 'coach-list');
     for (const s of d.strengths) ul.appendChild(el('li', null, s));
     body.appendChild(ul);
   }
-  if (d.focus.length) {
+  if (d.focus && d.focus.length) {
     body.appendChild(el('h4', null, 'Work on'));
     for (const f of d.focus) {
       const c = el('div', 'coach-card');
@@ -142,18 +155,19 @@ function render(body, d) {
       body.appendChild(c);
     }
   }
-  if (d.actions.length) {
+  if (d.actions && d.actions.length) {
     body.appendChild(el('h4', null, 'Try it now'));
     const row = el('div', 'row');
-    for (const a of d.actions) {
-      const b = el('button', a === d.actions[0] ? 'pri' : null, actionIcon(a) + ' ' + a.label);
-      b.dataset.action = a.type;
-      b.onclick = () => runAction(a, b);
-      row.appendChild(b);
-    }
+    for (const a of d.actions) row.appendChild(actionButton(a, a === d.actions[0] ? 'pri' : null));
     body.appendChild(row);
   }
   if (d.encouragement) body.appendChild(el('p', 'muted', d.encouragement));
+}
+function actionButton(a, cls) {
+  const b = el('button', cls, actionIcon(a) + ' ' + a.label);
+  b.dataset.action = a.type;
+  b.onclick = () => runAction(a, b);
+  return b;
 }
 function actionIcon(a) {
   return { loop: '🔁', song: '🎵', exercise: '✏️', settings: '⚙' }[a.type];
@@ -192,9 +206,113 @@ function closeCoach() {
   token++;
   if (ctl) ctl.abort();
   ctl = null;
+  resetChat();
   // back to the results sheet underneath: its piano-key choices work again
   if (!$('#sRes').hidden) armChoices([$('#rRetry'), $('#rNext'), $('#rLoop')], 'sheet');
 }
+// ---- follow-up chat: in memory only, bounded to MAX_FOLLOWUPS questions per sheet
+function resetChat() {
+  if (fctl) fctl.abort();
+  fctl = null;
+  conv = null;
+  $('#coachChat').hidden = true;
+  $('#coachMsgs').innerHTML = '';
+  $('#coachFollowBox').hidden = true;
+  $('#coachFollow').textContent = '';
+}
+function startChat(report, ctx, first) {
+  conv = { report, ctx, first, turns: [], busy: false };
+  const chips = $('#coachChips');
+  chips.innerHTML = '';
+  for (const t of CHIPS) {
+    const b = el('button', null, t);
+    b.type = 'button';
+    b.onclick = () => ask(t);
+    chips.appendChild(b);
+  }
+  chips.hidden = false;
+  $('#coachQ').value = '';
+  $('#coachLimit').hidden = true;
+  $('#coachForm').hidden = false;
+  setBusy(false);
+  $('#coachChat').hidden = false;
+}
+function setBusy(on) {
+  if (conv) conv.busy = on;
+  const b = $('#coachSend');
+  b.textContent = on ? 'Stop' : 'Send';
+  b.classList.toggle('pri', !on);
+  $('#coachQ').disabled = false;
+}
+function bubble(cls, text) {
+  const m = el('div', 'cmsg ' + cls, text);
+  $('#coachMsgs').appendChild(m);
+  m.scrollIntoView({ block: 'nearest' });
+  return m;
+}
+function showSent() {
+  if (!conv) return;
+  const msgs = buildFollowupMessages(conv.report, conv.first, conv.turns).slice(2);
+  $('#coachFollow').textContent = JSON.stringify(msgs, null, 1);
+  $('#coachFollowBox').hidden = !conv.turns.length;
+}
+function ask(text) {
+  const c = conv;
+  text = clampText(text, 300);
+  if (!c || c.busy || !text) return;
+  if (c.turns.filter(t => t.role === 'user').length >= MAX_FOLLOWUPS) return;
+  c.turns.push({ role: 'user', content: text });
+  $('#coachChips').hidden = true;
+  $('#coachQ').value = '';
+  bubble('me', text);
+  const wait = bubble('bot', '');
+  wait.innerHTML = '<div class="spin"><i></i><span>Thinking…</span></div>';
+  showSent();
+  setBusy(true);
+  fctl = new AbortController();
+  const my = fctl;
+  askFollowup({
+    key: settings.aiKey.trim(),
+    model: (settings.aiModel || '').trim() || DEFAULT_MODEL,
+    messages: buildFollowupMessages(c.report, c.first, c.turns),
+    referer: location.origin + location.pathname,
+    signal: my.signal,
+  })
+    .then(raw => {
+      if (conv !== c) return;
+      const { text: reply, action } = extractAction(raw);
+      const a = action && validateAction(action, c.ctx);
+      wait.textContent = reply || (a ? 'Here is something to try:' : '…');
+      c.turns.push({ role: 'assistant', content: raw.trim() });
+      if (a) wait.appendChild(actionButton(a, 'pri'));
+      wait.scrollIntoView({ block: 'nearest' });
+    })
+    .catch(e => {
+      if (conv !== c) return;
+      // the question was not answered: take it back so that it can be sent again
+      c.turns.pop();
+      wait.className = 'cmsg bot err';
+      wait.textContent =
+        e && e.code === 'abort' ? 'Stopped.' : e && e.message ? e.message : 'Something went wrong.';
+      $('#coachQ').value = text;
+    })
+    .finally(() => {
+      if (conv !== c) return;
+      showSent();
+      setBusy(false);
+      const done = c.turns.filter(t => t.role === 'user').length >= MAX_FOLLOWUPS;
+      $('#coachForm').hidden = done;
+      $('#coachLimit').hidden = !done;
+    });
+}
+$('#coachForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if (conv && conv.busy) {
+    if (fctl) fctl.abort();
+    return;
+  }
+  ask($('#coachQ').value);
+});
 $('#sCoach').addEventListener('click', e => {
   if (e.target === $('#sCoach') || e.target.closest('.x')) closeCoach();
 });

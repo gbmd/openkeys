@@ -385,6 +385,24 @@
           <button class="x ib">✕</button>
         </div>
         <div id="coachBody"></div>
+        <div id="coachChat" hidden>
+          <div id="coachMsgs" aria-live="polite"></div>
+          <div id="coachChips"></div>
+          <form id="coachForm" autocomplete="off">
+            <input
+              id="coachQ"
+              type="text"
+              maxlength="300"
+              enterkeyhint="send"
+              placeholder="Ask a follow-up… e.g. How do I hold the note longer?"
+              aria-label="Ask the coach a follow-up question"
+            />
+            <button type="submit" id="coachSend" class="pri">Send</button>
+          </form>
+          <p id="coachLimit" class="muted" hidden>
+            That is enough for this chat. Close it and ask the coach again for a fresh look.
+          </p>
+        </div>
         <details id="coachSent">
           <summary>What is sent</summary>
           <p class="muted">
@@ -395,6 +413,10 @@
           <pre id="coachJson"></pre>
           <div class="muted">Instructions</div>
           <pre id="coachSys"></pre>
+          <div id="coachFollowBox" hidden>
+            <div class="muted">Follow-up messages (sent together with the data and instructions above)</div>
+            <pre id="coachFollow"></pre>
+          </div>
         </details>
       </div>
     </div>

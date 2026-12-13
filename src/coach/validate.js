@@ -2,9 +2,10 @@
 // text is clamped. Pure: the app passes in how to look songs up.
 import { parseNotation, stripHeader } from '../music/notation.js';
 
-export const LIMITS = { summary: 420, line: 200, title: 60, why: 320, how: 320, label: 60, closing: 200 };
-export const MAX_FOCUS = 3;
-export const MAX_ACTIONS = 6;
+export const LIMITS = { summary: 220, line: 120, title: 50, why: 160, how: 160, label: 50, closing: 120 };
+export const MAX_FOCUS = 2;
+export const MAX_STRENGTHS = 2;
+export const MAX_ACTIONS = 3;
 export const MAX_EX_NOTES = 64;
 export const MIN_SPEED = 0.25;
 export const MAX_SPEED = 1.5;
@@ -56,7 +57,7 @@ export function validateCoach(raw, ctx) {
     strengths: arr(raw.strengths)
       .map(s => clampText(s, LIMITS.line))
       .filter(Boolean)
-      .slice(0, 4),
+      .slice(0, MAX_STRENGTHS),
     focus: arr(raw.focus)
       .filter(f => f && typeof f === 'object')
       .map(f => ({
@@ -80,6 +81,10 @@ export function validateCoach(raw, ctx) {
   }
   if (!out.summary && !out.focus.length && !out.actions.length) return { data: null, dropped };
   return { data: out, dropped };
+}
+/** Validates one action (e.g. from a follow-up answer). Returns the cleaned action or null. */
+export function validateAction(a, ctx) {
+  return checkAction(a, ctx);
 }
 function checkAction(a, ctx) {
   if (!a || typeof a !== 'object') return null;

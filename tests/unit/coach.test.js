@@ -1,7 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { buildCheckinReport, buildRunReport, notationFor } from '../../src/coach/report.js';
-import { validateCoach } from '../../src/coach/validate.js';
-import { buildBody, extractJson, httpError } from '../../src/coach/openrouter.js';
+import { validateAction, validateCoach } from '../../src/coach/validate.js';
+import {
+  FOLLOWUP_PROMPT,
+  MAX_FOLLOWUPS,
+  SYSTEM_PROMPT,
+  buildBody,
+  buildFollowupBody,
+  buildFollowupMessages,
+  extractAction,
+  extractJson,
+  httpError,
+} from '../../src/coach/openrouter.js';
 import { mergeHistory, recordRun } from '../../src/state/history.js';
 import { parseNotation } from '../../src/music/notation.js';
 
@@ -217,16 +227,17 @@ describe('validation', () => {
         notation: 'C4@1 D4@2 E4@3 F4@1 | C4:4',
         label: 'Practise',
       },
-      { type: 'settings', mode: 'play', speed: 0.75 },
     ],
     encouragement: 'Go!',
   };
   it('keeps valid actions', () => {
     const { data, dropped } = validateCoach(good, ctx);
     expect(dropped).toBe(0);
-    expect(data.actions.map(a => a.type)).toEqual(['loop', 'song', 'exercise', 'settings']);
+    expect(data.actions.map(a => a.type)).toEqual(['loop', 'song', 'exercise']);
     expect(data.actions[0]).toMatchObject({ id: 's_ode', bars: [3, 4], speed: 0.6, mode: 'wait' });
-    expect(data.actions[3].label).toBe('Keep tempo at 75% speed');
+    expect(validateAction({ type: 'settings', mode: 'play', speed: 0.75 }, ctx).label).toBe(
+      'Keep tempo at 75% speed',
+    );
   });
   it('drops bad song ids, out-of-range bars, bad speed and mode', () => {
     const bad = [
@@ -285,17 +296,104 @@ describe('validation', () => {
     expect(data.actions[0].bpm).toBe(60);
     expect(parseNotation(data.actions[0].src).notes.length).toBe(64);
   });
-  it('clamps text, limits focus to 3, rejects nonsense', () => {
+  it('clamps text, limits focus to 2, rejects nonsense', () => {
     const long = 'x'.repeat(1000);
     const { data } = validateCoach(
       { summary: long, focus: Array(5).fill({ title: 'T', why: long, how: 'h' }), actions: [] },
       ctx,
     );
-    expect(data.summary.length).toBeLessThanOrEqual(420);
-    expect(data.focus.length).toBe(3);
-    expect(data.focus[0].why.length).toBeLessThanOrEqual(320);
+    expect(data.summary.length).toBeLessThanOrEqual(220);
+    expect(data.focus.length).toBe(2);
+    expect(data.focus[0].why.length).toBeLessThanOrEqual(160);
+    expect(data.focus[0].how.length).toBeLessThanOrEqual(160);
     expect(validateCoach('hello', ctx).data).toBeNull();
     expect(validateCoach({ foo: 1 }, ctx).data).toBeNull();
+  });
+});
+
+describe('brevity limits', () => {
+  const ctx = { hasSong: () => true, barsOf: () => 8, currentId: 's_ode' };
+  it('clamps counts: strengths 2, focus 2, actions 3', () => {
+    const song = i => ({ type: 'song', id: 'a' + i, label: 'L' + i });
+    const { data, dropped } = validateCoach(
+      {
+        summary: 's',
+        strengths: ['a', 'b', 'c', 'd'],
+        focus: [1, 2, 3].map(i => ({ title: 'T' + i, why: 'w', how: 'h' })),
+        actions: [1, 2, 3, 4, 5].map(song),
+        encouragement: 'x'.repeat(500),
+      },
+      ctx,
+    );
+    expect(data.strengths).toEqual(['a', 'b']);
+    expect(data.focus.map(f => f.title)).toEqual(['T1', 'T2']);
+    expect(data.actions.length).toBe(3);
+    expect(dropped).toBe(2);
+    expect(data.encouragement.length).toBeLessThanOrEqual(120);
+  });
+  it('accepts an answer with only a summary (strengths and encouragement are optional)', () => {
+    const { data } = validateCoach({ summary: 'Clean run, well done.' }, ctx);
+    expect(data).toMatchObject({ summary: 'Clean run, well done.', strengths: [], focus: [], actions: [] });
+    expect(data.encouragement).toBe('');
+  });
+  it('the prompt asks for brevity', () => {
+    expect(SYSTEM_PROMPT).toMatch(/ONE short sentence/);
+    expect(SYSTEM_PROMPT).toMatch(/at most 6 words/);
+    expect(SYSTEM_PROMPT).toMatch(/at most 2 focus points/);
+  });
+});
+
+describe('follow-up chat', () => {
+  const report = { piece: { id: 's_ode' } };
+  const first = { summary: 'Nice.' };
+  it('builds system+report, first answer, follow-up instruction, then the turns', () => {
+    const m = buildFollowupMessages(report, first, [{ role: 'user', content: 'Why?' }]);
+    expect(m.map(x => x.role)).toEqual(['system', 'user', 'assistant', 'system', 'user']);
+    expect(m[0].content).toBe(SYSTEM_PROMPT);
+    expect(m[1].content).toBe(JSON.stringify(report));
+    expect(m[2].content).toBe('{"summary":"Nice."}');
+    expect(m[3].content).toBe(FOLLOWUP_PROMPT);
+    expect(m[4]).toEqual({ role: 'user', content: 'Why?' });
+  });
+  it('keeps earlier turns in order and trims long histories to the recent ones', () => {
+    const turns = [];
+    for (let i = 0; i < 12; i++) {
+      turns.push({ role: 'user', content: 'q' + i }, { role: 'assistant', content: 'a' + i });
+    }
+    turns.push({ role: 'user', content: 'last' });
+    const m = buildFollowupMessages(report, first, turns);
+    const t = m.slice(4);
+    expect(t.length).toBeLessThanOrEqual(MAX_FOLLOWUPS * 2 - 1);
+    expect(t[0].role).toBe('user');
+    expect(t[t.length - 1].content).toBe('last');
+  });
+  it('follow-up request: plain text, no response_format, enough tokens for reasoning models', () => {
+    const b = buildFollowupBody('', [{ role: 'user', content: 'x' }]);
+    expect(b.response_format).toBeUndefined();
+    expect(b.max_tokens).toBeGreaterThanOrEqual(1000);
+    expect(b.reasoning).toEqual({ effort: 'low', exclude: true });
+    expect(buildBody('', {}).max_tokens).toBeGreaterThanOrEqual(1500);
+  });
+  it('extracts text and an action from a ```json block', () => {
+    const r = extractAction(
+      'Try it slower.\n\n```json\n{"type":"loop","bars":[2,3],"speed":0.6,"label":"Loop 2-3"}\n```',
+    );
+    expect(r.text).toBe('Try it slower.');
+    expect(r.action).toMatchObject({ type: 'loop', bars: [2, 3] });
+    const ctx = { hasSong: () => true, barsOf: () => 8, currentId: 's_ode' };
+    expect(validateAction(r.action, ctx)).toMatchObject({ type: 'loop', id: 's_ode', speed: 0.6 });
+    expect(validateAction({ type: 'loop', bars: [9, 12] }, ctx)).toBeNull();
+  });
+  it('accepts {"action": {...}}, ignores broken or non-action blocks, keeps plain text', () => {
+    expect(extractAction('Hi\n```json\n{"action":{"type":"song","id":"sc_c"}}\n```').action).toEqual({
+      type: 'song',
+      id: 'sc_c',
+    });
+    const bad = extractAction('Just text ```json\n{oops\n```');
+    expect(bad.action).toBeNull();
+    expect(bad.text).toBe('Just text');
+    expect(extractAction('```json\n{"a":1}\n```').action).toBeNull();
+    expect(extractAction('Plain answer.')).toEqual({ text: 'Plain answer.', action: null });
   });
 });
 
@@ -311,7 +409,7 @@ describe('openrouter helpers', () => {
     const b = buildBody('', { x: 1 });
     expect(b).toMatchObject({
       model: 'openai/gpt-4o-mini',
-      max_tokens: 2500,
+      max_tokens: 1600,
       temperature: 0.4,
       response_format: { type: 'json_object' },
     });

@@ -3,8 +3,10 @@
 export const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'openai/gpt-4o-mini';
 export const TIMEOUT_MS = 45000;
-// generous: "thinking" models spend part of the budget on hidden reasoning before the answer
-export const MAX_TOKENS = 2500;
+// answers are short now, but "thinking" models still spend part of the budget on hidden reasoning
+export const MAX_TOKENS = 1600;
+export const FOLLOWUP_MAX_TOKENS = 1200;
+export const MAX_FOLLOWUPS = 8;
 export const TEMPERATURE = 0.4;
 
 export const SYSTEM_PROMPT = `You are the OpenKeys coach: a kind, concrete piano teacher for adult beginners who practise with a browser app. You receive a JSON report made by the app: notes and timings of what the player just did (task "run": one finished run of one piece; task "checkin": the last runs across pieces). Use ONLY the data in the report. Never invent measurements, bars or notes.
@@ -12,15 +14,21 @@ export const SYSTEM_PROMPT = `You are the OpenKeys coach: a kind, concrete piano
 What the report can tell you: rhythm (timing_ms, early/late events, short_hold), wrong-note patterns (expected vs played, bar, beat, off_by in semitones: neighbour keys, wrong octave = 12, black vs white keys, the same spot again and again), hesitation (hesitation events: wait_ms before a note, hint_shown), fingering and hand position (from piece.notation and where the errors happen), hand coordination (hand filter, errors when both hands play), and practice strategy (what to loop, tempo, Wait vs Keep tempo mode, which piece next, streak and minutes). hint_setting "always" means the key hint was always visible, so hint_shown says nothing then.
 You can NOT see tone quality, dynamics, pedalling or posture. Do not comment on them.
 
-Style: warm, specific, short. Refer to bars and beats ("bar 4, beat 2") and name notes in the player's style (player.note_names: letters = C D E, german = H for B, solfege = Do Re Mi). Quote numbers from the report. At most 3 focus points, most useful first. If the run was clean, say so and suggest the next step (faster, Keep tempo mode, a harder piece). Write English.
+Style: warm, specific, and BRIEF. Scale the length to the evidence in the report: the less the player did, the shorter you are.
+- Short or near-perfect run (under about 20 notes, or accuracy 95% or more with only a few events): ONE short sentence of feedback in "summary", at most 1 focus point (or none), at most 2 actions, no "strengths", no "encouragement".
+- Longer or messier run: a 1-2 sentence summary, at most 2 focus points (most useful first), at most 3 actions; "strengths" (max 2) and "encouragement" only if they add something.
+- Every text field is ONE short sentence. A focus title has at most 6 words. Do not repeat numbers the player can already see (accuracy, note count) and do not restate the report.
+- Refer to bars and beats ("bar 4, beat 2") and name notes in the player's style (player.note_names: letters = C D E, german = H for B, solfege = Do Re Mi). Quote a number only when it is the evidence for a point.
+- If the run was clean, say so in one sentence and suggest the next step as an action (faster, Keep tempo mode, a harder piece). The player can ask follow-up questions in a chat, so do not try to say everything.
+Write English.
 
-Reply with ONE JSON object and nothing else:
-{"summary": "1-2 encouraging, specific sentences",
+Reply with ONE JSON object and nothing else. Only "summary" is required; leave out what you have nothing to say about:
+{"summary": "one short sentence",
  "strengths": ["short", ...],
- "focus": [{"title": "...", "why": "evidence from the report", "how": "what to do in practice"}],
+ "focus": [{"title": "max 6 words", "why": "one short sentence of evidence", "how": "one short sentence: what to do"}],
  "actions": [ ... ],
- "encouragement": "one short closing line"}
-Actions become buttons in the app. Prefer them, at most 4, only types below, labels under 50 characters:
+ "encouragement": "optional, a few words"}
+Actions become buttons in the app. Prefer them, at most 3, only types below, labels under 50 characters:
 {"type":"loop","bars":[3,4],"speed":0.6,"mode":"wait","label":"..."} loops bars of the piece just played (bars 1..piece.bars; for a check-in add "id" of a piece from the catalog); speed and mode are optional.
 {"type":"song","id":"<id from catalog>","label":"..."} opens a built-in piece. Only use ids from catalog.
 {"type":"exercise","title":"...","bpm":60,"notation":"...","label":"..."} a short exercise (at most 64 notes, in the same hand range as the piece) that is saved to the player's songs.
@@ -46,6 +54,51 @@ export function buildMessages(report) {
     { role: 'system', content: SYSTEM_PROMPT },
     { role: 'user', content: JSON.stringify(report) },
   ];
+}
+export const FOLLOWUP_PROMPT = `The player now asks follow-up questions about your advice. Answer in plain text (NOT a JSON object), friendly, in 1 to 3 short sentences, using only the report and your earlier advice. Do not repeat the earlier advice. If, and only if, a button would truly help, add ONE action after your text in a fenced \`\`\`json block, in exactly the same action format as above (loop, song, exercise or settings). Otherwise add no block.`;
+/** Follow-up conversation: system prompt + report, the first answer, a short instruction, then the turns. */
+export function buildFollowupMessages(report, firstAnswer, turns) {
+  const t = (turns || []).filter(x => x && (x.role === 'user' || x.role === 'assistant') && x.content);
+  // keep the history bounded: only the most recent turns, and it always starts with a user turn
+  let recent = t.slice(-(MAX_FOLLOWUPS * 2 - 1));
+  while (recent.length && recent[0].role !== 'user') recent = recent.slice(1);
+  return [
+    ...buildMessages(report),
+    {
+      role: 'assistant',
+      content: typeof firstAnswer === 'string' ? firstAnswer : JSON.stringify(firstAnswer),
+    },
+    { role: 'system', content: FOLLOWUP_PROMPT },
+    ...recent.map(x => ({ role: x.role, content: x.content })),
+  ];
+}
+export function buildFollowupBody(model, messages) {
+  return {
+    model: model || DEFAULT_MODEL,
+    messages,
+    max_tokens: FOLLOWUP_MAX_TOKENS,
+    temperature: TEMPERATURE,
+    reasoning: { effort: 'low', exclude: true },
+  };
+}
+/** Splits a follow-up answer into plain text and the optional action from a ```json block (raw, not validated). */
+export function extractAction(text) {
+  const s = String(text || '');
+  let action = null;
+  const out = s
+    .replace(/```(?:json)?\s*([\s\S]*?)```/gi, (m, inner) => {
+      if (!action) {
+        try {
+          const v = JSON.parse(inner.trim());
+          const a = v && v.action && typeof v.action === 'object' ? v.action : v;
+          if (a && typeof a === 'object' && !Array.isArray(a) && typeof a.type === 'string') action = a;
+        } catch (e) {}
+      }
+      return '';
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { text: out, action };
 }
 export function buildBody(model, report) {
   return {
@@ -188,11 +241,8 @@ function textOf(data) {
   if (Array.isArray(c)) return c.map(p => (p && p.text) || '').join('');
   return typeof c === 'string' ? c : '';
 }
-/**
- * Sends the report and resolves to the parsed JSON answer (not yet validated).
- * @param {{key: string, model?: string, report: object, referer?: string, signal?: AbortSignal, timeoutMs?: number, fetchFn?: Function}} o
- */
-export async function askCoach({ key, model, report, referer, signal, timeoutMs = TIMEOUT_MS, fetchFn }) {
+/** POSTs a chat request and resolves to { data, text, cutOff }. Maps every failure to a CoachError. */
+async function post(body, { key, referer, signal, timeoutMs = TIMEOUT_MS, fetchFn }) {
   if (!key) throw new CoachError('No OpenRouter key yet. Add one in Settings → AI coach.', 'nokey');
   const ctl = new AbortController();
   let timedOut = false;
@@ -214,7 +264,7 @@ export async function askCoach({ key, model, report, referer, signal, timeoutMs 
           'HTTP-Referer': referer || 'https://gbmd.github.io/openkeys/',
           'X-Title': 'OpenKeys',
         },
-        body: JSON.stringify(buildBody(model, report)),
+        body: JSON.stringify(body),
       });
     } catch (e) {
       if (timedOut)
@@ -236,18 +286,38 @@ export async function askCoach({ key, model, report, referer, signal, timeoutMs 
     if (!res.ok) throw httpError(res.status, typeof errMsg === 'string' ? errMsg : '');
     if (data && data.error)
       throw httpError(+data.error.code || 500, typeof errMsg === 'string' ? errMsg : '');
-    const out = extractJson(textOf(data));
     const cutOff = !!(data && data.choices && data.choices[0] && data.choices[0].finish_reason === 'length');
-    if (!out)
-      throw new CoachError(
-        cutOff
-          ? 'The answer was cut off before it was complete. Try again, or pick a model without long "thinking" in Settings → AI coach.'
-          : 'The coach answered, but not in a form I can read. Try again or pick another model.',
-        'format',
-      );
-    return out;
+    return { data, text: textOf(data), cutOff };
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener('abort', onAbort);
   }
+}
+/**
+ * Sends the report and resolves to the parsed JSON answer (not yet validated).
+ * @param {{key: string, model?: string, report: object, referer?: string, signal?: AbortSignal, timeoutMs?: number, fetchFn?: Function}} o
+ */
+export async function askCoach({ model, report, ...rest }) {
+  const { text, cutOff } = await post(buildBody(model, report), rest);
+  const out = extractJson(text);
+  if (!out)
+    throw new CoachError(
+      cutOff
+        ? 'The answer was cut off before it was complete. Try again, or pick a model without long "thinking" in Settings → AI coach.'
+        : 'The coach answered, but not in a form I can read. Try again or pick another model.',
+      'format',
+    );
+  return out;
+}
+/** Sends the conversation so far; resolves to the answer text (plain text, maybe with a ```json block). */
+export async function askFollowup({ model, messages, ...rest }) {
+  const { text, cutOff } = await post(buildFollowupBody(model, messages), rest);
+  if (!text.trim())
+    throw new CoachError(
+      cutOff
+        ? 'The answer was cut off before it was complete. Try again, or pick a model without long "thinking" in Settings → AI coach.'
+        : 'The coach sent an empty answer. Try again.',
+      'format',
+    );
+  return text;
 }

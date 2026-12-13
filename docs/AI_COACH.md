@@ -3,14 +3,16 @@
 **Status: implemented** (`src/coach/`, `src/ui/coach.js`; tests in `tests/unit/coach.test.js` and `tests/e2e/coach.py`). The rest of this page is the original plan; deviations are listed here.
 
 Deviations and details:
+
 - Report: extra fields `task` (`run` | `checkin`), `piece.bars`, `piece.notation_bars` (when the notation was cut, e.g. `"1-24 of 40"`), `run.hint_setting`, `run.event_counts`, `run.events_truncated`, `run.wait_ms` (Wait mode summary) and `off_by` (semitones) on wrong-note events. Extra event kinds: `missed`, `extra` (a note when none was expected), `early`, `short_hold` (long notes released too early, MIDI / screen / keyboard only). The notation is cut after the last whole bar that fits ~1500 characters (up to ~3000 if the loop being practised needs it). Note names in events follow the player's naming style.
 - Check-in report: `recent` (last 20 runs), `pieces`, `week.minutes`, `next_in_course`, catalog; no notation.
 - `loop` actions may carry an optional `id` (needed in a check-in, where there is no current piece).
 - Loop passes update `G.lastRun` but are not added to `state.history` (they would flood the 8 slots); only finished runs are. There is no coach button on the loop toast; start a normal run to get one.
 - "What is sent" shows the exact report and the system prompt. The sheet opens and sends right when the button is pressed (the button is the consent); the data is visible while waiting.
 - The sheet opens on top of the results / Practice sheet; closing it returns there. HTTP 400/404 are reported as "model not known".
+- **Brevity scaled to the run**: the prompt asks for one short sentence for short or near-perfect runs (under ~20 notes, or accuracy >= 95% with few events), at most 1 focus point and 2 actions, no strengths; longer or messier runs get at most 2 focus points and 3 actions. Every field is one short sentence, titles at most 6 words. `strengths` and `encouragement` are optional (the UI copes without them). `validate.js` enforces it: focus <= 2, actions <= 3, strengths <= 2, summary <= 220 chars, why/how <= 160, other lines <= 120. `max_tokens` 1600 for the first answer (still room for reasoning models), `reasoning: {effort:'low', exclude:true}`.
+- **Follow-up chat** (below the advice in the coach sheet): text input, 3 quick-reply chips and small bubbles. Messages sent: system prompt + report, the first answer (JSON string), a short system instruction (plain text, 1-3 sentences, at most one action in a fenced ```json block), then the follow-up turns. No `response_format`; `max_tokens` 1200. An action in the block goes through `validateAction` and shows as a button under the bubble. At most 8 questions per sheet, history trimmed to the latest turns, a spinner per message, errors inline (the question returns to the input), "Stop" cancels. The conversation lives in memory only and is reset when the sheet is closed or re-asked. "What is sent" lists the follow-up messages too.
 - Default model `openai/gpt-4o-mini`; the key and model are in `settings` (`aiKey`, `aiModel`), the key is excluded from save files and from the import.
-
 
 Bring your own OpenRouter key and get advice on how to improve, based on how you actually played.
 
@@ -18,15 +20,15 @@ Bring your own OpenRouter key and get advice on how to improve, based on how you
 
 Things the app can measure reliably, and a teacher would comment on:
 
-| Topic | Evidence we have |
-| --- | --- |
-| **Rhythm**: rushing / dragging, uneven eighths, dotted rhythms, holding long notes too short | per-note timing offset (ms, Keep tempo mode), note durations from key down/up (MIDI and screen; mic only onsets) |
-| **Wrong-note patterns**: neighbour keys, the same note in the wrong octave, black vs white keys, always the same spot | for every wrong note: expected note(s), played note, bar, beat |
-| **Fingering and hand position**: thumb crossings in scales, stretches, jumps outside the five-finger position | the piece's fingering + where the errors happen (e.g. always at the F after E in a C scale) |
-| **Hesitation / reading**: long waits before certain notes, needing the key hint | wait time per step (Wait mode), hint shown yes/no, drill results |
-| **Hand coordination** | errors when both hands play vs one hand, results with the hand filter |
-| **Practice strategy**: what to loop, what tempo, when to switch Wait → Keep tempo, which piece next | trouble bars, best scores over time, tempo trainer state, course position, streak / minutes |
-| **Dynamics** (MIDI only) | velocities |
+| Topic                                                                                                                 | Evidence we have                                                                                                 |
+| --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Rhythm**: rushing / dragging, uneven eighths, dotted rhythms, holding long notes too short                          | per-note timing offset (ms, Keep tempo mode), note durations from key down/up (MIDI and screen; mic only onsets) |
+| **Wrong-note patterns**: neighbour keys, the same note in the wrong octave, black vs white keys, always the same spot | for every wrong note: expected note(s), played note, bar, beat                                                   |
+| **Fingering and hand position**: thumb crossings in scales, stretches, jumps outside the five-finger position         | the piece's fingering + where the errors happen (e.g. always at the F after E in a C scale)                      |
+| **Hesitation / reading**: long waits before certain notes, needing the key hint                                       | wait time per step (Wait mode), hint shown yes/no, drill results                                                 |
+| **Hand coordination**                                                                                                 | errors when both hands play vs one hand, results with the hand filter                                            |
+| **Practice strategy**: what to loop, what tempo, when to switch Wait → Keep tempo, which piece next                   | trouble bars, best scores over time, tempo trainer state, course position, streak / minutes                      |
+| **Dynamics** (MIDI only)                                                                                              | velocities                                                                                                       |
 
 Out of scope: tone quality, pedalling, posture (we can't see or measure it reliably). The prompt must say so, and the model must not invent such claims.
 
@@ -64,13 +66,20 @@ Ask for JSON only (OpenRouter `response_format: {type: "json_object"}` where sup
 {
   "summary": "one or two sentences, encouraging and specific",
   "strengths": ["…"],
-  "focus": [ { "title": "Thumb under after E", "why": "4 of your 6 mistakes were at bar 3 …", "how": "…" } ],  // max 3
-  "actions": [                                   // each becomes a button in the app
+  "focus": [{ "title": "Thumb under after E", "why": "4 of your 6 mistakes were at bar 3 …", "how": "…" }], // max 3
+  "actions": [
+    // each becomes a button in the app
     { "type": "loop", "bars": [3, 4], "speed": 0.6, "mode": "wait", "label": "Loop bars 3–4 slowly" },
     { "type": "song", "id": "sc_c", "label": "Warm up with the C scale" },
-    { "type": "exercise", "title": "Thumb crossing drill", "bpm": 60, "notation": "C4@1 D4@2 E4@3 F4@1 | E4@3 F4@1 E4@3 D4@2 | C4:4" },
-    { "type": "settings", "mode": "play", "speed": 0.75, "label": "Try Keep tempo at 75%" } ],
-  "encouragement": "short closing line"
+    {
+      "type": "exercise",
+      "title": "Thumb crossing drill",
+      "bpm": 60,
+      "notation": "C4@1 D4@2 E4@3 F4@1 | E4@3 F4@1 E4@3 D4@2 | C4:4",
+    },
+    { "type": "settings", "mode": "play", "speed": 0.75, "label": "Try Keep tempo at 75%" },
+  ],
+  "encouragement": "short closing line",
 }
 ```
 
@@ -86,6 +95,7 @@ The app validates everything: song ids must exist, bars within range, speed 0.25
 ## Data to start recording (engine)
 
 Per run, kept in memory and summarised into the report:
+
 - wrong notes: `{beat, expected: [midi], played: midi}` (judge() in engine.js already knows both)
 - per-step wait time in Wait mode and whether hints were visible
 - note-off times for durations (G.rec already has on/off)

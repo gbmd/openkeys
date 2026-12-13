@@ -20,7 +20,7 @@ describe('coach answers cut off by the token limit', () => {
   });
   it('asks reasoning models to keep their thinking short', () => {
     const b = buildBody('x/y', { a: 1 });
-    expect(b.max_tokens).toBeGreaterThanOrEqual(2000);
+    expect(b.max_tokens).toBeGreaterThanOrEqual(1500);
     expect(b.reasoning).toEqual({ effort: 'low', exclude: true });
   });
 });
