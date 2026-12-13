@@ -32,6 +32,7 @@ export const BUILTIN_RAW = [
     title: '1 · Find middle C',
     bpm: 60,
     tip: 'Middle C is the white key just left of the two black keys in the middle of the keyboard (it has a dot here). Use your right thumb.',
+    posture: 'Sit tall, relax your shoulders, curve your fingers and keep your wrists level.',
     src: 'C4@1:2 R:2 | C4@1:2 R:2 | C4@1:2 R:2 | C4@1:4',
   },
   {
@@ -41,6 +42,7 @@ export const BUILTIN_RAW = [
     title: '2 · C, D and E',
     bpm: 66,
     tip: 'Thumb on C, finger 2 on D, finger 3 on E. Keep your hand relaxed and round, like holding a ball.',
+    posture: 'Keep your fingers curved and your wrist level, not drooping.',
     src: 'C4 D4 E4:2 | E4 D4 C4:2 | C4 E4 D4 C4 | E4:2 C4:2 | D4 E4 D4 C4 | C4:4',
   },
   {
@@ -50,6 +52,7 @@ export const BUILTIN_RAW = [
     title: '3 · Five fingers: C to G',
     bpm: 70,
     tip: 'One finger per key: C = 1 (thumb), D = 2, E = 3, F = 4, G = 5 (pinky). This is the "C position".',
+    posture: 'Let your fingers fall on the keys with their tips, wrists level and arms relaxed.',
     src: 'C4 D4 E4 F4 | G4:4 | G4 F4 E4 D4 | C4:4 | C4 E4 G4:2 | G4 E4 C4:2 | E4 F4 G4 F4 | E4 D4 C4:2',
   },
   {
@@ -59,6 +62,7 @@ export const BUILTIN_RAW = [
     title: '4 · Left hand: C to G',
     bpm: 70,
     tip: 'Now the left hand, one octave lower. Pinky (5) on C, thumb (1) on G.',
+    posture: 'Same posture: relaxed shoulders, curved fingers, wrist level with your hand.',
     src: 'LH: C3 D3 E3 F3 | G3:4 | G3 F3 E3 D3 | C3:4 | C3 E3 G3:2 | G3 E3 C3:2',
   },
   {

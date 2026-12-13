@@ -209,6 +209,7 @@ button.danger {
 #msg p {
   margin: 6px 0 14px;
   color: #c9cdd8;
+  white-space: pre-line;
 }
 #msg .big {
   font-size: 18px;

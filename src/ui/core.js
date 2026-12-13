@@ -6,6 +6,7 @@ import { COURSE } from '../content/course.js';
 import { latText } from '../engine/calibration.js';
 import { G, effMode, isEar, listen, prepare, restart, start } from '../engine/engine.js';
 import { keepAwake } from '../engine/wakelock.js';
+import { describeHandPositions, songHandPositions } from '../music/hand-position.js';
 import { nm } from '../music/notes.js';
 import { VB, hintsVisible } from '../render/canvas.js';
 import { persistStorage } from '../state/persist.js';
@@ -93,6 +94,9 @@ export function showStartMsg() {
       : 'Keep up with the music: hit each note as it reaches the keyboard.');
   if (G.loop) tip = `Looping bars ${G.loop.a}–${G.loop.b}. It repeats until you stop it.`;
   if (!Mic.on && !settings.micOn) tip += ' Real piano? Tap 🎤 first.';
+  const hp = describeHandPositions(songHandPositions(s, G.notes, settings.hand), nm);
+  if (s.posture) tip += '\n' + s.posture;
+  if (hp) tip += '\n' + hp;
   const btns = [['▶ Start', start, 'pri big']];
   if (!s.drill && !s.sheet) btns.push(['👂 Listen', listen]);
   msgBox(songTitle(s), tip, btns);

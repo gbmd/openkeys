@@ -1,6 +1,7 @@
 // Canvas rendering: falling notes, keyboard, grand staff, feedback effects.
 import { diaOf } from '../content/songs.js';
 import { G, LATE, bpsNow, effMode, isEar, vBeat } from '../engine/engine.js';
+import { songHandPositions } from '../music/hand-position.js';
 import { isBlack, nm } from '../music/notes.js';
 import { settings } from '../state/store.js';
 import { TOUR } from '../ui/tour.js';
@@ -281,6 +282,50 @@ export function drawKeyboard(top, h, t, tg) {
   }
   ctx.fillStyle = 'rgba(0,0,0,.45)';
   ctx.fillRect(0, top, W, 3);
+  if (!G.started && !TOUR.on) drawHandHint(top, h, bh);
+}
+let handCache = { notes: null, hand: '', song: null, pos: {} };
+export function currentHandPositions() {
+  const c = handCache;
+  if (c.notes !== G.notes || c.hand !== settings.hand || c.song !== G.song) {
+    handCache = {
+      notes: G.notes,
+      hand: settings.hand,
+      song: G.song,
+      pos: songHandPositions(G.song, G.notes, settings.hand),
+    };
+  }
+  return handCache.pos;
+}
+// Small finger numbers on the suggested starting position (shown before the first note).
+function drawHandHint(top, h, bh) {
+  const pos = currentHandPositions(),
+    r = clamp(KB.ww * 0.33, 5, 9),
+    fs = Math.round(r * 1.25),
+    lblFs = Math.min(13, KB.ww * 0.42),
+    cy = Math.max(top + bh + r + 1, top + h - 7 - lblFs - r - 3);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const hand of ['R', 'L']) {
+    const p = pos[hand];
+    if (!p) continue;
+    for (const { f, m } of p.fingers) {
+      const g = KB.geo[m];
+      if (!g) continue;
+      const cx = g.x + g.w / 2;
+      ctx.fillStyle = hand === 'L' ? '#ff9f43' : '#4fa3ff';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, 7);
+      ctx.fill();
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(11,13,18,.7)';
+      ctx.stroke();
+      ctx.fillStyle = '#0b0d12';
+      ctx.font = `800 ${fs}px system-ui,sans-serif`;
+      ctx.fillText(f, cx, cy + 0.5);
+    }
+  }
+  ctx.textBaseline = 'alphabetic';
 }
 export const CLEF_FONT =
   "'Noto Music','Bravura','Apple Symbols','Segoe UI Symbol','Noto Sans Symbols 2','Noto Sans Symbols',serif";
