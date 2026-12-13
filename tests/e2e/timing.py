@@ -1,7 +1,7 @@
 import os, sys
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from common import FIX, URL, CHROME
+from common import URL, CHROME
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path=CHROME,args=["--autoplay-policy=no-user-gesture-required"])
     pg=b.new_page(viewport={"width":390,"height":760}); errs=[]

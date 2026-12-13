@@ -64,6 +64,17 @@ node tests/tools/replay.mjs setup.wav setup-labels.txt   # replay a "Meet your p
 node tests/tools/timbre.mjs setup.wav setup-labels.txt   # fit the piano-matched synth model to it (--render dir: WAVs + comparison)
 ```
 
+### Checks before committing
+
+```
+pip install pre-commit && pre-commit install   # once per clone
+pre-commit run --all-files                     # gitleaks, whitespace/YAML/JSON checks, ruff, eslint, prettier
+```
+
+Unit tests run on `git push`. CI (GitHub Actions) runs lint, prettier, unit tests, a gitleaks secret scan over the
+whole history, ruff on the Python test tools and HTML validation on every push. Dependabot proposes monthly updates
+for npm dev tools and actions.
+
 ## Writing songs
 
 ```

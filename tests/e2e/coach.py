@@ -5,7 +5,7 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from common import URL, CHROME
 
-KEY = "sk-or-test-1234567890"
+KEY = "sk-or-test-1234567890"  # gitleaks:allow (fake key for the mocked API)
 CANNED = {
     "summary": "Steady run, with 3 slips around bar 2.",
     "focus": [{"title": "Bar 2 needs care", "why": "You played E4 where F4 was expected.", "how": "Loop it slowly."}],

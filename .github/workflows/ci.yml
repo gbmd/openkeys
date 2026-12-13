@@ -1,12 +1,50 @@
 name: CI
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  lint-and-test:
+    name: Lint and unit tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
-      - run: npm run lint
-      - run: npm test
+      - run: npx eslint src tests/unit --max-warnings=0
+      - run: npx prettier --check src css tests/unit index.html
+      - run: npx vitest run
+      - name: All modules load (no syntax errors, no missing imports)
+        run: node --input-type=module -e "for (const f of ['music/notation','music/notes','import/midi-file','audio/detector','audio/dsp','coach/validate']) await import('./src/' + f + '.js'); console.log('ok')"
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git . --no-banner --redact -v
+
+  python:
+    name: Python test tools (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pipx run ruff check tests
+
+  html:
+    name: HTML and manifest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -c "import json; json.load(open('manifest.webmanifest'))"
+      - run: npx --yes html-validate@8 index.html
