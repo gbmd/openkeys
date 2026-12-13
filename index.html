@@ -172,6 +172,7 @@ summary{cursor:pointer;color:var(--ac)}
 <div class="sheet" id="sSet" hidden><div class="panel">
   <div class="ph"><h2>Settings</h2><button class="x ib">✕</button></div>
   <h4>Play on a real piano</h4>
+  <div class="set"><span>Set up my piano<small id="tourStat"></small></span><button id="sTour">Start</button></div>
   <div class="set"><span>Microphone<small id="micStat">Works with any acoustic or digital piano.</small></span><button id="sMicBtn">Turn on</button></div>
   <div class="set"><span>Mic sensitivity<small>Raise it if notes are missed, lower it if it hears noise</small></span><input type="range" id="sSens" min="0" max="1" step="0.01"></div>
   <div class="set"><span>Input level · heard: <b id="sNote">–</b><small>The white mark is the threshold. When you play, the bar should go past it.</small></span><div class="meter big-meter"><i id="sLvl"></i><u id="sThr"></u></div></div>
@@ -181,7 +182,7 @@ summary{cursor:pointer;color:var(--ac)}
   <div class="set"><span>MIDI keyboard (USB / Bluetooth)<small id="midiStat">Most accurate. Needs Chrome or Edge (Mac, Windows, Android).</small></span><button id="sMidi">Connect</button></div>
   <div class="set"><span>Computer keyboard<small><kbd>A</kbd>=C <kbd>W</kbd>=C♯ <kbd>S</kbd>=D <kbd>E</kbd>=D♯ <kbd>D</kbd>=E <kbd>F</kbd>=F … <kbd>K</kbd>=C · <kbd>←</kbd><kbd>→</kbd> octave · <kbd>Space</kbd> play/pause</small></span></div>
   <h4>Sound</h4>
-  <div class="set"><span>Piano sound<small id="pianoStat"></small></span><select id="sPiano"><option value="real">Real grand piano</option><option value="synth">Simple synth</option></select></div>
+  <div class="set"><span>Piano sound<small id="pianoStat"></small></span><select id="sPiano"><option value="mine">My own piano (recorded in setup)</option><option value="real">Grand piano samples</option><option value="synth">Simple synth</option></select></div>
   <div class="set"><span>Play sounds<small>For on-screen keys and the hand you're not practising</small></span><input type="checkbox" id="sSound"></div>
   <div class="set"><span>Metronome</span><input type="checkbox" id="sMet"></div>
   <h4>Display</h4>
@@ -197,6 +198,7 @@ summary{cursor:pointer;color:var(--ac)}
   <p class="muted">Progress, badges and your own songs are saved in this browser automatically. Download a save file to back up or move to another device.</p>
   <div class="set"><span>Keep my data safe<small id="persistStat">Checking…</small></span><button id="sPersist">Protect</button></div>
   <div class="row"><button id="sExport">⤓ Download save</button><button id="sImport">⤒ Load save / songs</button><button id="sReset" class="danger">Reset progress</button></div>
+  <div class="row"><button id="sCalibWav">⤓ Setup recording (WAV + labels)</button></div>
   <div class="row"><button id="sHelp">How it works</button></div>
   <p class="muted">Piano samples: Salamander Grand Piano by Alexander Holm (CC BY 3.0), served by the Tone.js project.</p>
 </div></div>
@@ -217,6 +219,7 @@ summary{cursor:pointer;color:var(--ac)}
 <div class="sheet" id="sHelpS" hidden><div class="panel">
   <div class="ph"><h2>Welcome to OpenKeys 🎹</h2><button class="x ib">✕</button></div>
   <ol class="cheat">
+    <li><b>New to the piano?</b> Start with <b>Meet your piano</b>: you learn the keyboard, and OpenKeys tunes itself to your piano.</li>
     <li><b>Follow the course</b> under ☰. It starts from zero: finding middle C, then the first songs, reading notes, scales and both hands.</li>
     <li><b>Bars fall</b> onto the key to press. <span style="color:var(--ac)">Blue</span> = right hand, <span style="color:var(--lh)">orange</span> = left hand. Small numbers are fingers (1 = thumb, 5 = pinky).</li>
     <li><b>Wait for me</b> mode pauses until you hit the right key. In <b>Keep tempo</b> mode you get Perfect / Early / Late feedback.</li>
@@ -224,7 +227,7 @@ summary{cursor:pointer;color:var(--ac)}
     <li><b>Stuck on a part?</b> Tap 🔁 to loop a few bars, and turn on the tempo trainer. After each run you'll see where your mistakes were.</li>
     <li><b>Your own music:</b> import MusicXML (from MuseScore) or MIDI files, or type notes yourself. Download your save in ⚙ to keep it safe.</li>
   </ol>
-  <div class="row center"><button class="pri x">Let's play</button></div>
+  <div class="row center"><button class="pri" id="hTour">🎹 Meet your piano (3 min)</button><button class="x">Skip for now</button></div>
 </div></div>
 
 <div id="toast" hidden></div>
@@ -565,13 +568,13 @@ function genSight(L){
 /* ================= state & storage ================= */
 const STORE='openkeys.v1';
 const DEF={mode:'wait',speed:1,labels:'letters',view:'both',hint:'always',metronome:false,sound:true,piano:'real',micSens:0.6,octTol:true,hand:'both',lastSong:'l1',seenHelp:false,micOn:false,midi:false,dailyGoal:10,autoSpeed:false,latAuto:true};
-function freshState(){ return {v:1,settings:{...DEF},progress:{},custom:[],stats:{practiceSec:0,days:[],daily:{},goalDay:''},badges:{},adaptive:{sight:1},lat:{}}; }
+function freshState(){ return {v:1,settings:{...DEF},progress:{},custom:[],stats:{practiceSec:0,days:[],daily:{},goalDay:''},badges:{},adaptive:{sight:1},lat:{},piano:{done:false,tune:0}}; }
 function loadState(){
   const f=freshState();
   try{
     const s=JSON.parse(localStorage.getItem(STORE));
     if(s&&s.v===1){
-      const st={v:1,settings:{...f.settings,...s.settings},progress:s.progress||{},custom:Array.isArray(s.custom)?s.custom:[],stats:{...f.stats,...(s.stats||{})},badges:s.badges||{},adaptive:{...f.adaptive,...(s.adaptive||{})},lat:s.lat||{}};
+      const st={v:1,settings:{...f.settings,...s.settings},progress:s.progress||{},custom:Array.isArray(s.custom)?s.custom:[],stats:{...f.stats,...(s.stats||{})},badges:s.badges||{},adaptive:{...f.adaptive,...(s.adaptive||{})},lat:s.lat||{},piano:{...f.piano,...(s.piano||{})}};
       if(s.settings&&s.settings.showStaff===false&&!s.settings.view) st.settings.view='falling';
       delete st.settings.showStaff; return st;
     }
@@ -618,14 +621,14 @@ let AC=null, master=null;
 function ensureAudio(){
   if(!AC){ const C=window.AudioContext||window.webkitAudioContext; AC=new C({latencyHint:'interactive'}); master=AC.createGain(); master.gain.value=0.55; const comp=AC.createDynamicsCompressor(); master.connect(comp); comp.connect(AC.destination); }
   if(AC.state==='suspended') AC.resume();
-  if(settings.piano==='real') loadSamples();
+  if(settings.piano==='mine') loadMine(); else if(settings.piano==='real') loadSamples();
 }
 const SAMP={buf:new Map(),state:'idle',total:0};
 const SAMP_URL='https://tonejs.github.io/audio/salamander/';
 function sampleList(){ const out=[[21,'A0']]; for(let o=1;o<=7;o++) for(const [n,k] of [['C',0],['Ds',3],['Fs',6],['A',9]]) out.push([(o+1)*12+k,n+o]); out.push([108,'C8']); return out; }
 function sampStat(){
   const el=document.getElementById('pianoStat'); if(!el) return;
-  el.textContent=settings.piano!=='real'?'Lightweight, works offline':SAMP.state==='idle'?'Downloads about 3 MB the first time a sound plays':SAMP.state==='loading'?`Loading… ${SAMP.buf.size}/${SAMP.total}`:SAMP.state==='ready'?'Ready ✓':'Could not download (offline?). Using the simple synth.';
+  el.textContent=settings.piano==='mine'?(MINE.buf.size?`${MINE.buf.size} notes recorded from your piano ✓`:state.piano.samples?'Loading your recordings…':'Not recorded yet. Run "Set up my piano" above.'):settings.piano!=='real'?'Lightweight, works offline':SAMP.state==='idle'?'Downloads about 3 MB the first time a sound plays':SAMP.state==='loading'?`Loading… ${SAMP.buf.size}/${SAMP.total}`:SAMP.state==='ready'?'Ready ✓':'Could not download (offline?). Using the simple synth.';
 }
 async function loadSamples(){
   if(SAMP.state!=='idle'||!AC) return;
@@ -642,9 +645,10 @@ async function loadSamples(){
 function tone(m,dur=0.8,when=0,vel=0.8){
   if(!AC) return null; const t=AC.currentTime+when+0.005;
   Mic.mark(now()+when*1000,m);
-  if(settings.piano==='real'&&SAMP.buf.size){
-    let best=null, bd=1e9; for(const k of SAMP.buf.keys()){ const d=Math.abs(k-m); if(d<bd){ bd=d; best=k; } }
-    const src=AC.createBufferSource(); src.buffer=SAMP.buf.get(best); src.playbackRate.value=Math.pow(2,(m-best)/12);
+  const bank=settings.piano==='mine'&&MINE.buf.size?MINE.buf:settings.piano!=='synth'&&SAMP.buf.size?SAMP.buf:null;
+  if(bank){
+    let best=null, bd=1e9; for(const k of bank.keys()){ const d=Math.abs(k-m); if(d<bd){ bd=d; best=k; } }
+    const src=AC.createBufferSource(); src.buffer=bank.get(best); src.playbackRate.value=Math.pow(2,(m-best)/12);
     const g=AC.createGain(); g.gain.setValueAtTime(0.95*vel,t); const end=t+Math.max(0.2,dur); g.gain.setTargetAtTime(0.0001,end,0.1);
     src.connect(g); g.connect(master); src.start(t); src.stop(end+0.9); return [src];
   }
@@ -674,8 +678,8 @@ function playNotes(notes,spb,btn){
 }
 
 /* ================= microphone pitch detection ================= */
-function yin(x,sr,d){
-  const W=x.length>>1, tMin=Math.max(2,Math.floor(sr/1700)), tMax=Math.min(W-1,Math.ceil(sr/55));
+function yin(x,sr,d,fmin=55){
+  const W=x.length>>1, tMin=Math.max(2,Math.floor(sr/1700)), tMax=Math.min(W-1,Math.ceil(sr/fmin));
   let run=0; d[0]=1;
   for(let tau=1;tau<=tMax;tau++){ let s=0; for(let j=0;j<W;j++){ const v=x[j]-x[j+tau]; s+=v*v; } run+=s; d[tau]=run>0?s*tau/run:1; }
   let tau=-1;
@@ -684,6 +688,35 @@ function yin(x,sr,d){
   let tb=tau; if(tau>1&&tau<tMax){ const a=d[tau-1],b=d[tau],c=d[tau+1], den=a+c-2*b; if(den>0) tb=tau+(a-c)/(2*den); }
   return [sr/tb,1-d[tau]];
 }
+/* spectrum helpers for low notes */
+const FFT={N:0};
+function fftSetup(N){
+  FFT.N=N; FFT.re=new Float32Array(N); FFT.im=new Float32Array(N); FFT.win=new Float32Array(N); FFT.pw=new Float32Array(N/2);
+  for(let i=0;i<N;i++) FFT.win[i]=0.5-0.5*Math.cos(2*Math.PI*i/(N-1));
+  const bits=Math.log2(N); FFT.rev=new Uint32Array(N);
+  for(let i=0;i<N;i++){ let r=0; for(let b=0;b<bits;b++) r|=((i>>b)&1)<<(bits-1-b); FFT.rev[i]=r; }
+  FFT.cos=new Float32Array(N/2); FFT.sin=new Float32Array(N/2);
+  for(let i=0;i<N/2;i++){ FFT.cos[i]=Math.cos(2*Math.PI*i/N); FFT.sin[i]=-Math.sin(2*Math.PI*i/N); }
+}
+function powerSpectrum(x){
+  const {N,re,im,win,rev,cos,sin,pw}=FFT, o=x.length-N;
+  for(let i=0;i<N;i++){ re[rev[i]]=x[o+i]*win[i]; im[rev[i]]=0; }
+  for(let size=2;size<=N;size<<=1){ const half=size>>1, step=N/size;
+    for(let i=0;i<N;i+=size) for(let j=0,k=0;j<half;j++,k+=step){ const a=i+j, b=a+half, tr=re[b]*cos[k]-im[b]*sin[k], ti=re[b]*sin[k]+im[b]*cos[k]; re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti; } }
+  for(let i=0;i<N/2;i++) pw[i]=re[i]*re[i]+im[i]*im[i];
+  return pw;
+}
+function pkPow(pw,bin,f){ const i=Math.round(f/bin); let s=0; for(let j=i-1;j<=i+1;j++) if(j>0&&j<pw.length) s+=pw[j]; return s; }
+// share of energy that sits on overtones of f/r which are NOT overtones of f (evidence that the real note is lower)
+function subEv(pw,bin,f,r){ const fc=f/r; let tot=0, ex=0; for(let k=1;k<=4*r&&k*fc<4000;k++){ const p=pkPow(pw,bin,k*fc); tot+=p; if(k%r) ex+=p; } return tot>0?ex/tot:0; }
+function harmMatch(pw,bin,f){ let h=0, tot=0; for(let k=1;k<=10&&k*f<4000;k++) h+=pkPow(pw,bin,k*f); const i0=Math.floor(40/bin), i1=Math.min(pw.length-1,Math.ceil(4000/bin)); for(let i=i0;i<=i1;i++) tot+=pw[i]; return tot>0?h/tot:0; }
+const subTh=()=>({th2:(state.piano&&state.piano.sub2)||0.3,th3:(state.piano&&state.piano.sub3)||0.4});
+function lowFix(m,f){
+  const pw=Mic.spectrum(), bin=AC.sampleRate/FFT.N, {th2,th3}=subTh(); let out=m;
+  if(m-12>=24&&subEv(pw,bin,f,2)>th2){ out=m-12; if(m-24>=24&&subEv(pw,bin,f/2,2)>th2) out=m-24; }
+  else if(m-19>=24&&subEv(pw,bin,f,3)>th3) out=m-19;
+  return out;
+}
 const Mic={on:false,level:0,note:null,cents:0,last:null,cand:null,candN:0,hist:[0,0,0,0],needEmit:false,attackAt:-1e9,lastOnset:-1e9,lastEmit:-1e9,quiet:0,selfAt:-1e9,selfPc:-1,frame:0,loud:false,
   async start(){
     ensureAudio();
@@ -691,12 +724,23 @@ const Mic={on:false,level:0,note:null,cents:0,last:null,cand:null,candN:0,hist:[
     try{ this.stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}); }
     catch(e){ toast('Microphone blocked: allow it in the browser settings ('+e.name+')'); settings.micOn=false; save(); syncUI(); return false; }
     this.src=AC.createMediaStreamSource(this.stream);
-    this.an=AC.createAnalyser(); this.an.fftSize=2048; this.an.smoothingTimeConstant=0; this.src.connect(this.an);
+    this.an=AC.createAnalyser(); this.an.fftSize=4096; this.an.smoothingTimeConstant=0; this.src.connect(this.an);
     this.an2=AC.createAnalyser(); this.an2.fftSize=16384; this.an2.smoothingTimeConstant=0; this.src.connect(this.an2);
-    this.buf=new Float32Array(2048); this.ds=new Float32Array(1024); this.yb=new Float32Array(1024); this.spec=new Float32Array(8192);
+    this.buf=new Float32Array(4096); this.ds=new Float32Array(1024); this.ds4=new Float32Array(1024); this.yb=new Float32Array(1024); if(FFT.N!==4096) fftSetup(4096); this.spec=new Float32Array(8192);
     this.on=true; settings.micOn=true; save(); syncUI(); return true;
   },
-  stop(){ if(this.stream) this.stream.getTracks().forEach(t=>t.stop()); try{ this.src&&this.src.disconnect(); }catch(e){} this.on=false; this.an=null; this.note=null; settings.micOn=false; save(); syncUI(); },
+  stop(){ this.stopRec(); if(this.stream) this.stream.getTracks().forEach(t=>t.stop()); try{ this.src&&this.src.disconnect(); }catch(e){} this.on=false; this.an=null; this.note=null; settings.micOn=false; save(); syncUI(); },
+  startRec(){
+    if(this.sp||!this.src) return; const sr=AC.sampleRate; this.ring=new Float32Array(sr*5); this.rw=0; this.recChunks=[]; this.recLen=0;
+    this.sp=AC.createScriptProcessor(4096,1,1);
+    this.sp.onaudioprocess=e=>{ const d=e.inputBuffer.getChannelData(0), R=this.ring, c=new Int16Array(d.length);
+      for(let i=0;i<d.length;i++){ R[this.rw]=d[i]; this.rw=(this.rw+1)%R.length; c[i]=Math.max(-32768,Math.min(32767,Math.round(d[i]*32767))); }
+      if(this.recChunks&&this.recLen<sr*900){ this.recChunks.push(c); this.recLen+=c.length; } };
+    this.src.connect(this.sp); this.spz=AC.createGain(); this.spz.gain.value=0; this.sp.connect(this.spz); this.spz.connect(AC.destination);
+  },
+  stopRec(){ const ch=this.recChunks; this.recChunks=null; if(this.sp){ try{ this.src.disconnect(this.sp); }catch(e){} try{ this.sp.disconnect(); this.spz.disconnect(); }catch(e){} this.sp=null; } return ch; },
+  grab(sec){ const R=this.ring; if(!R) return null; const n=Math.min(R.length,Math.round(AC.sampleRate*sec)), out=new Float32Array(n); let s=(this.rw-n+R.length)%R.length; for(let i=0;i<n;i++){ out[i]=R[s]; s=(s+1)%R.length; } return out; },
+  spectrum(){ if(this.specFrame!==this.frame){ this.specFrame=this.frame; this.pw=powerSpectrum(this.buf); } return this.pw; },
   mark(t,m){ if(m<0){ this.clickAt=t; return; } this.selfAt=Math.max(this.selfAt,t); this.selfPc=m%12; },clickAt:-1e9,
   thr(){ return Math.pow(10,(-30-settings.micSens*36)/20); },
   process(t){
@@ -710,17 +754,26 @@ const Mic={on:false,level:0,note:null,cents:0,last:null,cand:null,candN:0,hist:[
     if(loud&&rms>hmin*1.6+thr*0.3&&rms>prev*1.2&&t-this.attackAt>110){ this.attackAt=t; this.lastOnset=t; this.needEmit=true; this.cand=null; this.candN=0; }
     if(!loud){ if(++this.quiet>5){ this.last=null; this.cand=null; this.candN=0; this.note=null; } return; }
     this.quiet=0;
-    let x=b, sr=AC.sampleRate;
-    if(sr>32000){ const d=this.ds; for(let i=0;i<d.length;i++) d[i]=(b[2*i]+b[2*i+1])*0.5; x=d; sr/=2; }
-    const [f,conf]=yin(x,sr,this.yb);
+    let x=b.subarray(N-2048), sr=AC.sampleRate;
+    if(sr>32000){ const d=this.ds, o=N-2048; for(let i=0;i<d.length;i++) d[i]=(b[o+2*i]+b[o+2*i+1])*0.5; x=d; sr/=2; }
+    let [f,conf]=yin(x,sr,this.yb);
     if(this.frame%3===0) chordListen(t);
+    // low notes: look again over a longer window (about 3 periods of a low D)
+    if(!(f>0)||conf<0.8||f<200){
+      const d=this.ds4, q=N/d.length; for(let i=0;i<d.length;i++){ let a=0; for(let j=0;j<q;j++) a+=b[i*q+j]; d[i]=a/q; }
+      const [f2,c2]=yin(d,AC.sampleRate/q,this.yb,50);
+      if(f2>0&&f2<260&&c2>=0.7&&(!(f>0)||conf<0.8||c2>=conf-0.05)){ f=f2; conf=Math.max(c2,0.8); }
+    }
     if(!(f>0)||conf<0.8){ this.candN=0; return; }
-    const mf=69+12*Math.log2(f/440), m=Math.round(mf); this.cents=Math.round((mf-m)*100);
-    if(m<21||m>108) return;
+    const tune=(state.piano&&state.piano.tune)||0;
+    let mf=69+12*Math.log2(f/440)-tune/100, m=Math.round(mf); this.cents=Math.round((mf-m)*100); this.rawF=f;
+    if(m>=33&&m<=57) m=lowFix(m,f);
+    if(m<33||m>108) return; // below A1 is almost always mains hum or rumble
     if(m===this.cand) this.candN++; else { this.cand=m; this.candN=1; }
     const fresh=this.needEmit&&t-this.attackAt<300;
     const changed=this.last===null||(m!==this.last&&(m-this.last)%12!==0);
-    if(!((fresh&&this.candN>=3)||(changed&&this.candN>=4&&conf>0.88))) return;
+    const need=m<=52?4:3;
+    if(!((fresh&&this.candN>=need)||(changed&&this.candN>=need+1&&conf>0.88))) return;
     if(t-this.lastEmit<70) return;
     this.last=m; this.note=m; this.lastEmit=t; this.needEmit=false;
     if(G.demo&&G.playing) return;
@@ -865,6 +918,7 @@ function noteOn(m,src,vel=0.8){
   if(src==='touch'||src==='key'){ ensureAudio(); if(settings.sound) tone(m,0.9,0,vel); }
   if(src!=='mic') Mic.mark(t,m);
   if(G.calib){ if(!(src==='mic'&&m>=84)){ G.calib.taps.push({t,src}); G.pressed.set(m,{kind:'neutral',until:src==='mic'?t+300:Infinity,src}); } return; }
+  if(TOUR.on){ G.pressed.set(m,{kind:'neutral',until:src==='mic'?t+300:Infinity,src}); tourOnNote(m,src,t); return; }
   let res='neutral';
   if(G.playing&&!G.demo&&!G.finished){ G.rec.push({t,m,on:true,v:vel}); res=judge(m,src,t); }
   G.pressed.set(m,{kind:res,until:src==='mic'?t+350:Infinity,src});
@@ -964,7 +1018,7 @@ function finish(){
 /* delay calibration */
 function calibrate(){
   closeSheets(); if(G.playing) pause(); ensureAudio();
-  msgBox('Delay calibration','You will hear 4 clicks to get ready, then 8 more. Play any key exactly on each of the last 8 clicks, with the input you practise with (real piano + mic, MIDI keyboard or the screen).',[['▶ Start',runCal,'pri big'],['Cancel',showStartMsg]]);
+  msgBox('Delay calibration','You will hear 4 clicks to get ready, then 8 more. Play any key exactly on each of the last 8 clicks, with the input you practise with (real piano + mic, MIDI keyboard or the screen).',[['▶ Start',runCal,'pri big'],['Cancel',()=>{ const f=G.calibThen; G.calibThen=null; f?f():showStartMsg(); }]]);
 }
 function runCal(){
   hideMsg(); ensureAudio(); const iv=0.6, t0=AC.currentTime+0.5, base=now()+500+audLat()*1000, clicks=[];
@@ -977,10 +1031,10 @@ function finishCal(){
   const by={};
   for(const tp of c.taps){ let bd=1e9; for(const ck of c.clicks){ const d=tp.t-ck; if(Math.abs(d)<Math.abs(bd)) bd=d; } if(Math.abs(bd)<350) (by[tp.src]=by[tp.src]||[]).push(bd/1000); }
   const src=Object.keys(by).sort((a,b)=>by[b].length-by[a].length)[0];
-  if(!src||by[src].length<4){ msgBox('Calibration failed','Not enough notes landed near the clicks. Try again. On a real piano, check the mic level in ⚙ first.',[['Try again',runCal,'pri'],['Close',showStartMsg]]); return; }
+  if(!src||by[src].length<4){ msgBox('Calibration failed','Not enough notes landed near the clicks. Try again. On a real piano, check the mic level in ⚙ first.',[['Try again',runCal,'pri'],['Close',()=>{ const f=G.calibThen; G.calibThen=null; f?f():showStartMsg(); }]]); return; }
   const v=by[src].sort((a,b)=>a-b), med=clamp(v[v.length>>1],-0.05,0.4);
   state.lat[src]=med; save();
-  msgBox('Calibrated ✓',`${SRC_NAME[src]||src}: ${Math.round(med*1000)} ms delay. Notes are now judged with this taken into account.`,[['OK',showStartMsg,'pri']]);
+  msgBox('Calibrated ✓',`${SRC_NAME[src]||src}: ${Math.round(med*1000)} ms delay. Notes are now judged with this taken into account.`,[['OK',()=>{ const f=G.calibThen; G.calibThen=null; f?f():showStartMsg(); },'pri']]);
 }
 function latText(){
   const ms=x=>Math.round(x*1000)+' ms';
@@ -1037,6 +1091,7 @@ function draw(t){
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ctx.fillStyle='#0d0f14'; ctx.fillRect(0,0,W,H);
   if(!G.song||!W) return;
+  if(TOUR.on){ KB=layoutKb(); const kbH=Math.round(clamp(Math.max(H*0.36,Math.min(H*0.3,KB.ww*5.5)),90,300)), kbTop=H-kbH; LAY={kbTop,kbH,staffH:0}; ctx.fillStyle='#10131a'; ctx.fillRect(0,0,W,kbTop); drawKeyboard(kbTop,kbH,t,TOUR.keys); return; }
   KB=layoutKb(); VB=vBeat();
   const s=G.song, ear=isEar(), sheetOnly=!ear&&(s.drill||s.sheet||settings.view==='sheet');
   const kbH=Math.round(clamp(Math.min(H*0.27,KB.ww*5.2),70,210)), kbTop=H-kbH;
@@ -1223,7 +1278,7 @@ function syncUI(){
 function syncSettings(){
   $('#sSens').value=settings.micSens; $('#sOct').checked=settings.octTol; $('#sLabels').value=settings.labels; $('#sView').value=settings.view;
   $('#sHint').value=settings.hint; $('#sMode').value=settings.mode; $('#sSpeed').value=settings.speed; $('#sSpeedV').textContent=Math.round(settings.speed*100)+'%';
-  $('#sMet').checked=settings.metronome; $('#sSound').checked=settings.sound; $('#sPiano').value=settings.piano; $('#sGoal').value=String(settings.dailyGoal); $('#sAuto').checked=settings.autoSpeed; $('#sLatAuto').checked=settings.latAuto; $('#latStat').textContent=latText();
+  $('#sMet').checked=settings.metronome; $('#sSound').checked=settings.sound; $('#sPiano').value=settings.piano; $('#sGoal').value=String(settings.dailyGoal); $('#sAuto').checked=settings.autoSpeed; const P=state.piano; $('#tourStat').textContent=P.done?`Done · ${P.notes||0} notes heard · ${Math.abs(P.tune||0)<8?'in tune':(P.tune>0?'+':'')+P.tune+' cents'} · ${P.samples||0} sounds recorded`:'Learn the keyboard and let OpenKeys tune itself to your piano (3 min)'; $('#sTour').textContent=P.done?'Redo':'Start'; $('#sLatAuto').checked=settings.latAuto; $('#latStat').textContent=latText();
   sampStat(); syncUI();
 }
 function practiceChanged(){ save(); G.playing=false; G.demo=false; keepAwake(false); if(G.song){ prepare(false); showStartMsg(); } syncUI(); }
@@ -1242,6 +1297,7 @@ function hud(t){
     $('#lvl').style.width=pct; $('#lvlThr').style.left=th; setT('micNote',Mic.note!=null?nm(Mic.note):'–');
     if(!$('#sSet').hidden){ $('#sLvl').style.width=pct; $('#sThr').style.left=th; setT('sNote',Mic.note!=null?`${nm(Mic.note)} (${Mic.cents>0?'+':''}${Mic.cents}¢)`:'–'); }
   } else if(!$('#sSet').hidden){ $('#sLvl').style.width='0%'; $('#sThr').style.left=lvlPct(Mic.thr()).toFixed(0)+'%'; setT('sNote','mic off'); }
+  if(TOUR.on){ setT('hint',''); $('#hint').hidden=true; return; }
   let hint='';
   const st=G.steps[G.stepIdx], names=()=>st.notes.filter(n=>n.st===0).map(n=>nm(n.m,{fl:n.fl})).join(' + ');
   if(G.playing&&!G.demo&&isEar()&&st) hint=hintsVisible(t)?`It's ${names()}`:'👂 Listen, then play it · tap 👂 to hear it again';
@@ -1281,6 +1337,7 @@ function renderLib(){
   for(const v of vals) bars+=`<i class="${v>=goal?'g':''}" style="height:${Math.max(4,Math.round(v/mx*100))}%"></i>`;
   $('#today').innerHTML=`<div class="ring" style="--p:${pct}"><b>${Math.floor(sec/60)}/${settings.dailyGoal}<br><small>min today</small></b></div><div style="flex:1;min-width:0"><b>${st?`🔥 ${st}-day streak`:'Play today to start a streak'}</b><div class="chart">${bars}</div><div class="muted">Last 14 days · ${Math.round(tot/60)} min · ${Math.round(state.stats.practiceSec/60)} min all-time</div></div>`;
   const cr=$('#contRow'); cr.innerHTML='';
+  if(!state.piano.done){ const b=document.createElement('button'); b.className='pri'; b.style.flex='1'; b.textContent='🎹 Meet your piano (start here)'; b.onclick=tourStart; cr.appendChild(b); }
   const nx=courseNext(); const ns=nx&&findSong(nx);
   if(ns){ const b=document.createElement('button'); b.className='pri'; b.style.flex='1'; b.textContent=`▶ Continue course: ${ns.title}`; b.onclick=()=>{ loadSong(ns); closeSheets(); }; cr.appendChild(b); }
   document.querySelectorAll('#libTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===libTab));
@@ -1446,6 +1503,163 @@ async function persistStorage(ask){
 let wl=null;
 async function keepAwake(on){ try{ if(on&&!wl&&navigator.wakeLock){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>wl=null); } else if(!on&&wl){ await wl.release(); wl=null; } }catch(e){} }
 
+/* ================= Meet your piano: guided intro + calibration ================= */
+const IDB={p:null,
+  open(){ if(!this.p) this.p=new Promise((res,rej)=>{ const r=indexedDB.open('openkeys',1); r.onupgradeneeded=()=>r.result.createObjectStore('kv'); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); return this.p; },
+  async put(k,v){ const db=await this.open(); return new Promise((res,rej)=>{ const tx=db.transaction('kv','readwrite'); tx.objectStore('kv').put(v,k); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); },
+  async get(k){ const db=await this.open(); return new Promise((res,rej)=>{ const rq=db.transaction('kv').objectStore('kv').get(k); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
+};
+const MINE={buf:new Map(),loaded:false};
+async function loadMine(){
+  if(MINE.loaded||!AC) return; MINE.loaded=true;
+  try{ const v=await IDB.get('pianoSamples'); if(v) for(const [k,d] of Object.entries(v.notes)){ const b=AC.createBuffer(1,d.length,v.sr), ch=b.getChannelData(0); for(let i=0;i<d.length;i++) ch[i]=d[i]/32768; MINE.buf.set(+k,b); } }catch(e){}
+  sampStat(); if(!MINE.buf.size) loadSamples();
+}
+function wavBlob(chunks,sr){
+  const n=chunks.reduce((a,c)=>a+c.length,0), buf=new ArrayBuffer(44+n*2), v=new DataView(buf);
+  const w=(o,s)=>{ for(let i=0;i<s.length;i++) v.setUint8(o+i,s.charCodeAt(i)); };
+  w(0,'RIFF'); v.setUint32(4,36+n*2,true); w(8,'WAVE'); w(12,'fmt '); v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,sr,true); v.setUint32(28,sr*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true); w(36,'data'); v.setUint32(40,n*2,true);
+  let o=44; for(const c of chunks){ new Int16Array(buf,o,c.length).set(c); o+=c.length*2; }
+  return new Blob([buf],{type:'audio/wav'});
+}
+function trimSample(a){
+  if(!a) return null; const sr=AC.sampleRate, hop=256, r=[]; let mx=0;
+  for(let i=0;i+hop<=a.length;i+=hop){ let s=0; for(let j=i;j<i+hop;j++) s+=a[j]*a[j]; const v=Math.sqrt(s/hop); r.push(v); if(v>mx) mx=v; }
+  if(mx<1e-4) return null;
+  const on=r.findIndex(v=>v>0.3*mx), st=Math.max(0,on*hop-Math.round(0.008*sr)), len=Math.min(a.length-st,Math.round(1.8*sr));
+  let pk=0; for(let i=0;i<len;i++) pk=Math.max(pk,Math.abs(a[st+i]));
+  const g=0.9/Math.max(pk,1e-4), fade=Math.round(0.15*sr), out=new Int16Array(len);
+  for(let i=0;i<len;i++){ let v=a[st+i]*g; if(i>len-fade) v*=(len-i)/fade; out[i]=Math.round(clamp(v,-1,1)*32767); }
+  return out;
+}
+const TOUR={on:false,mode:null,keys:[],res:{},samples:{},labels:[],idx:0};
+const TOUR_NOTES=[60,36,38,40,43,45,48,50,55,57,64,67,72,79,84];
+const TOUR_LEARN=[60,62,64,65,67,69,71,72];
+function whereIs(m){
+  const W={0:'the white key just left of a group of 2 black keys',2:'the white key between the 2 black keys',4:'the white key just right of a group of 2 black keys',5:'the white key just left of a group of 3 black keys',7:'the white key between the 1st and 2nd of the 3 black keys',9:'the white key between the 2nd and 3rd of the 3 black keys',11:'the white key just right of a group of 3 black keys'}[m%12];
+  const o=Math.floor(m/12)-5, words=['','one octave','two octaves','three octaves'];
+  const rel=m===60?'It is middle C, the C nearest the middle of your piano.':o===0?'Use the one just right of middle C.':o<0?`Count ${words[-o]} down (to the left) from middle C: that is ${-o} group${o<-1?'s':''} of 2 black keys further left.`:`Count ${words[o]} up (to the right) from middle C: ${o} group${o>1?'s':''} of 2 black keys further right.`;
+  return `${nm(m)} is ${W}. ${rel}`;
+}
+const tlab=text=>{ if(Mic.recChunks) TOUR.labels.push([Mic.recLen/AC.sampleRate,text]); };
+function tourBox(title,text,btns,live){
+  msgBox(title,text,btns);
+  if(live!==undefined){ const m=$('#msg'), d=document.createElement('div'); d.id='tourLive'; d.className='muted'; d.style.margin='-6px 0 10px'; d.textContent=live; m.insertBefore(d,m.lastChild); }
+}
+const tourLive=s=>{ const el=document.getElementById('tourLive'); if(el) el.textContent=s; };
+function tourStart(){
+  closeSheets(); if(G.playing) pause(); G.demo=false;
+  Object.assign(TOUR,{on:true,mode:null,keys:[],res:{},samples:{},labels:[],idx:0,list:TOUR_NOTES});
+  G.kbLo=36; G.kbHi=95;
+  tourBox('Meet your piano 🎹 · 1/5','Two things happen here. You learn how the keyboard works, and OpenKeys learns your piano (its tuning, its low notes and its sound) so it hears you better. Takes about 3 minutes.',[["Let's go",tourBlack,'pri big'],['Not now',()=>tourEnd()]]);
+}
+function tourBlack(){
+  TOUR.keys=[]; for(let m=36;m<=95;m++){ const pc=m%12; if(pc===1||pc===3) TOUR.keys.push({m,h:'R'}); else if(pc===6||pc===8||pc===10) TOUR.keys.push({m,h:'L'}); }
+  tourBox('Black keys come in groups · 2/5','Look at your piano: the black keys come in groups of 2 (blue) and 3 (orange), over and over. These groups are your map. Every note is found by where it sits next to them.',[['Next',tourC,'pri big']]);
+}
+function tourC(){
+  TOUR.keys=[]; for(let m=36;m<=95;m+=12) TOUR.keys.push({m,h:m===60?'L':'R'});
+  tourBox('C, octaves and middle C · 3/5','The white key just left of every group of 2 black keys is a C. From one C to the next is an octave: the same note, higher. Left sounds low, right sounds high. The C nearest the middle of your piano is middle C (C4, orange), your home base. Tap the keys below to hear them.',[['Next',tourMicAsk,'pri big']]);
+}
+function tourMicAsk(){
+  TOUR.keys=[{m:60,h:'L'}];
+  tourBox('Let OpenKeys hear your piano · 4/5','Put this phone or laptop where it will be when you practise, near the piano. I will light up one key at a time and tell you how to find it. Play it once and let it ring. The session is recorded so you can download it at the end (it stays on your device).',[['🎤 Start listening',tourListen,'pri big'],['No piano here',tourLearnOnly]]);
+}
+function tourLearnOnly(){ TOUR.list=TOUR_LEARN; TOUR.listen=false; TOUR.idx=0; tourNote(); }
+async function tourListen(){
+  if(!Mic.on&&!(await Mic.start())){ tourBox('No microphone','The microphone is blocked. Allow it in the browser settings and try again, or continue without it.',[['Try again',tourListen,'pri'],['Continue without',tourLearnOnly]]); return; }
+  Mic.startRec(); TOUR.listen=true; TOUR.list=TOUR_NOTES; tlab('quiet: room noise');
+  TOUR.noise=[]; TOUR.mode='noise'; TOUR.until=now()+3000;
+  tourBox('Stay quiet for 3 seconds…','Measuring the background noise in your room.',[],'');
+}
+function tourNote(){
+  const L=TOUR.list;
+  if(TOUR.idx>=L.length){ TOUR.listen?tourAnalyze():tourDone(); return; }
+  const t=L[TOUR.idx]; TOUR.keys=[{m:t,h:t<60?'L':'R'}]; TOUR.mode='wait'; TOUR.stepAt=now(); TOUR.evalAt=0; TOUR.lastDet=null;
+  tlab('ASK '+nm(t,{style:'letters'}));
+  tourBox(`Play ${nm(t)} · note ${TOUR.idx+1} of ${L.length}`,whereIs(t)+(TOUR.listen?' Play it once and let it ring.':' Tap it on the screen.'),
+    [['Skip',()=>{ tlab('skipped'); TOUR.idx++; tourNote(); }],['Stop',()=>TOUR.listen?tourAnalyze():tourDone()]],TOUR.listen?'Listening…':'');
+}
+function tourOnNote(m,src,t){
+  if(TOUR.mode!=='wait') return;
+  const target=TOUR.list[TOUR.idx];
+  if(src==='mic'){ TOUR.lastDet={m,t,f:Mic.rawF}; tourLive('Heard: '+nm(m)); return; }
+  if(m===target){ tlab('tapped '+nm(m,{style:'letters'})); TOUR.mode=null; tourLive('✓ Yes, that is '+nm(m)); setTimeout(()=>{ if(!TOUR.on) return; TOUR.idx++; tourNote(); },700); }
+  else tourLive(`That was ${nm(m)}. Look for the lit-up key.`);
+}
+function tourTick(t){
+  if(!TOUR.on) return;
+  if(TOUR.mode==='noise'){
+    TOUR.noise.push(Mic.level);
+    if(t>=TOUR.until){
+      const v=TOUR.noise.slice().sort((a,b)=>a-b), nz=v[v.length>>1]||1e-4, thrDb=20*Math.log10(nz)+10;
+      settings.micSens=clamp((-30-thrDb)/36,0.15,1); TOUR.noiseDb=Math.round(20*Math.log10(nz)); save();
+      tlab('quiet end'); TOUR.idx=0; tourNote();
+    }
+  } else if(TOUR.mode==='wait'&&TOUR.listen){
+    if(!TOUR.evalAt&&Mic.lastOnset>TOUR.stepAt+150&&Mic.lastOnset-Mic.selfAt>700){ TOUR.evalAt=Mic.lastOnset+260; tlab('onset'); }
+    if(TOUR.evalAt&&t>=TOUR.evalAt) tourEval(t);
+  } else if(TOUR.mode==='capture'&&t>=TOUR.capAt){
+    const s=trimSample(Mic.grab(2.6)), tg=TOUR.list[TOUR.idx]; if(s) TOUR.samples[tg]=s;
+    TOUR.idx++; tourNote();
+  }
+}
+function tourEval(t){
+  const target=TOUR.list[TOUR.idx], pw=Mic.spectrum(), bin=AC.sampleRate/FFT.N;
+  const best=m=>{ let b=0,bc=0; for(let c=-45;c<=45;c+=15){ const v=harmMatch(pw,bin,freqOf(m)*Math.pow(2,c/1200)); if(v>b){ b=v; bc=c; } } return [b,bc]; };
+  const [mt,ct]=best(target); let other=0, otherM=null;
+  for(let c=target-14;c<=target+14;c++){ if([0,-12,-19,-24,12].includes(c-target)) continue; const v=best(c)[0]; if(v>other){ other=v; otherM=c; } }
+  const det=TOUR.lastDet&&t-TOUR.lastDet.t<900?TOUR.lastDet:null, mod=det?((det.m-target)%12+12)%12:0;
+  TOUR.evalAt=0; TOUR.stepAt=t;
+  if(det&&![0,7].includes(mod)&&mt<1.15*best(det.m)[0]){ tlab('wrong key? heard '+nm(det.m,{style:'letters'})); tourLive(`I heard ${nm(det.m)}. Look for the lit-up key: ${nm(target)}.`); return; }
+  if(mt<0.2||mt<0.8*other){ tlab('unclear'); tourLive(other>mt&&otherM!=null?`That sounded more like ${nm(otherM)}. Try ${nm(target)} again.`:'I could not hear it clearly. Play it again, a little louder.'); return; }
+  const ft=freqOf(target)*Math.pow(2,ct/1200);
+  let cents=null; if(det&&mod===0&&det.f>0){ const ref=freqOf(target)*Math.pow(2,Math.round(Math.log2(det.f/freqOf(target)))); cents=1200*Math.log2(det.f/ref); }
+  TOUR.res[target]={det:det?det.m:null,cents,match:+mt.toFixed(3),
+    e2t:target<=57?subEv(pw,bin,ft*2,2):null,e3t:target<=57?subEv(pw,bin,ft*3,3):null,
+    e2f:subEv(pw,bin,ft,2),e3f:subEv(pw,bin,ft,3),t:target};
+  tlab(`OK ${nm(target,{style:'letters'})}`+(det?` (detector said ${nm(det.m,{style:'letters'})})`:' (detector silent)'));
+  TOUR.mode='capture'; TOUR.capAt=Mic.lastOnset+2100; tourLive('✓ Got it. Let it ring…');
+}
+function learnTh(tr,fa,def){
+  tr=tr.filter(v=>v!=null); fa=fa.filter(v=>v!=null); if(!fa.length) return def;
+  const lo=Math.max(...fa)+0.06; if(!tr.length) return clamp(Math.max(def,lo),0.2,0.6);
+  const hi=Math.min(...tr)-0.03; return clamp(lo<=hi?(lo+hi)/2:lo,0.2,0.6);
+}
+async function tourAnalyze(){
+  TOUR.mode=null; TOUR.keys=[]; const sr=AC.sampleRate, chunks=Mic.stopRec()||[];
+  const R=Object.values(TOUR.res), mid=R.filter(r=>r.t>=55&&r.t<=76&&r.cents!=null), cents=(mid.length>=3?mid:R).map(r=>r.cents).filter(v=>v!=null).sort((a,b)=>a-b);
+  const P=state.piano;
+  if(cents.length>=3) P.tune=Math.round(cents[cents.length>>1]);
+  P.sub2=learnTh(R.map(r=>r.e2t),R.map(r=>r.e2f),0.3); P.sub3=learnTh(R.map(r=>r.e3t),R.map(r=>r.e3f),0.4);
+  const n=Object.keys(TOUR.samples).length;
+  Object.assign(P,{done:true,at:Date.now(),notes:R.length,samples:n,noiseDb:TOUR.noiseDb,report:TOUR.res});
+  if(n){ try{ await IDB.put('pianoSamples',{sr,notes:TOUR.samples}); }catch(e){} MINE.loaded=false; MINE.buf.clear(); if(n>=4) settings.piano='mine'; loadMine(); }
+  const labels=TOUR.labels.map(([s,txt])=>`${s.toFixed(3)}\t${s.toFixed(3)}\t${txt}`).join('\n')+'\n';
+  if(chunks.length){ TOUR.wav=wavBlob(chunks,sr); TOUR.lab=labels; try{ await IDB.put('calibWav',TOUR.wav); await IDB.put('calibLabels',labels); }catch(e){} }
+  save(); checkBadges({});
+  const tn=P.tune||0, tuneTxt=Math.abs(tn)<8?'Your piano is in tune.':`Your piano is ${Math.abs(tn)} cents ${tn<0?'flat (a bit low)':'sharp (a bit high)'}${Math.abs(tn)>20?', which is normal for an acoustic piano':''}. I adjust for that.`;
+  tourBox('I know your piano now ✓ · 5/5',`I heard ${R.length} of ${TOUR_NOTES.length} notes. ${tuneTxt} ${n>=4?`Playback now uses your piano's own sound (${n} recorded notes).`:''} Last step: a 20-second timing check.`,
+    [['⏱ Timing check',()=>{ TOUR.on=false; G.calibThen=tourDone; calibrate(); },'pri'],['⤓ Download recording',downloadCalib],['Done',tourDone]]);
+}
+async function downloadCalib(){
+  let wav=TOUR.wav, lab=TOUR.lab;
+  if(!wav){ try{ wav=await IDB.get('calibWav'); lab=await IDB.get('calibLabels'); }catch(e){} }
+  if(!wav) return toast('No recording yet. Run "Set up my piano" first.');
+  const d=today(); downloadBlob(`openkeys-calibration-${d}.wav`,wav); setTimeout(()=>download(`openkeys-calibration-${d}-labels.txt`,lab||''),600);
+  toast('Downloading the recording and its labels file',3000);
+}
+function tourEnd(){
+  TOUR.on=false; TOUR.mode=null; TOUR.keys=[]; Mic.stopRec(); hideMsg(); state.piano.seen=true; save();
+  if(G.song){ prepare(false); showStartMsg(); } syncUI();
+}
+function tourDone(){
+  G.calibThen=null; tourEnd();
+  const nx=findSong(courseNext()||'l1'); if(nx) loadSong(nx);
+  toast(state.piano.done?'🎹 All set. Have fun!':'Ready! Start with the first lesson.',3000);
+}
+
 /* ================= input wiring ================= */
 function keyAt(x,y){
   if(!KB||y<LAY.kbTop) return null;
@@ -1483,6 +1697,8 @@ $('#cLoop').onclick=openLoop;
 $('#sImport').onclick=pickFile; $('#sExport').onclick=exportSave;
 $('#sReset').onclick=()=>{ if(confirm('Reset all scores, stars, badges and stats? Your own songs are kept.')){ state.lat={}; state.progress={}; state.stats={practiceSec:0,days:[],daily:{},goalDay:''}; state.badges={}; state.adaptive={sight:1}; save(); syncUI(); toast('Progress reset'); } };
 $('#sHelp').onclick=()=>openSheet('sHelpS');
+$('#sTour').onclick=tourStart; $('#sCalibWav').onclick=downloadCalib;
+$('#hTour').onclick=()=>{ settings.seenHelp=true; save(); tourStart(); };
 $('#sPersist').onclick=async()=>{ const ok=await persistStorage(true); toast(ok?'Your progress is protected ✓':'The browser said not yet. It usually agrees once you have used the site for a while, bookmarked it, or added it to your home screen.',4500); };
 $('#sMidi').onclick=()=>connectMidi(false);
 $('#sCal').onclick=calibrate;
@@ -1516,7 +1732,7 @@ let lastFrame=now();
 function frame(t){
   const dt=Math.min(0.1,Math.max(0,(t-lastFrame)/1000)); lastFrame=t;
   if(G.playing) advance(dt,t);
-  Mic.process(t);
+  Mic.process(t); tourTick(t);
   draw(t); hud(t);
   requestAnimationFrame(frame);
 }

@@ -10,7 +10,7 @@ with sync_playwright() as p:
     pg=ctx.new_page(); errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e)))
     pg.goto("http://localhost:8123/index.html"); pg.wait_for_timeout(500)
-    pg.click("#sHelpS .pri.x")
+    pg.click("text=Skip for now")
     pg.evaluate("window.LOG=[]; const o=window.noteOn; window.noteOn=function(m,src,v){ if(src==='mic') { const r=o(m,src,v); LOG.push([Math.round(performance.now()),nm(m),Mic.cents,G.pressed.get(m).kind]); return r; } return o(m,src,v); }")
     pg.click("#bMic"); pg.wait_for_timeout(800)
     pg.evaluate(f"loadSong(findSong('{song}')); start();")

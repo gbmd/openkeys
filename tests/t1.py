@@ -43,7 +43,7 @@ with sync_playwright() as p:
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.goto(URL); pg.wait_for_timeout(800)
     pg.screenshot(path=OUT + "01_help.png")
-    pg.click("#sHelpS .pri.x"); pg.wait_for_timeout(300)
+    pg.click("text=Skip for now"); pg.wait_for_timeout(300)
     pg.screenshot(path=OUT + "02_start.png")
 
     # round trip of all builtin songs

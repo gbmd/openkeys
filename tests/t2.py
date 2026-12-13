@@ -11,7 +11,7 @@ with sync_playwright() as p:
     pg.on("pageerror",lambda e:errs.append("PAGEERR "+str(e)))
     pg.on("console",lambda m:errs.append(m.text) if m.type=="error" and "ERR_TUNNEL" not in m.text else None)
     pg.goto("http://localhost:8123/index.html"); pg.wait_for_timeout(700)
-    pg.click("#sHelpS .pri.x")
+    pg.click("text=Skip for now")
     rt=pg.evaluate("""()=>BUILTIN.filter(s=>!s.gen).map(s=>{const p=parseNotation(toNotation(s,true));const k=n=>n.t.toFixed(3)+'/'+n.m+'/'+n.h;return [s.id,s.notes.length,s.errors.length,s.notes.map(k).join()===p.notes.map(k).join()]}).filter(x=>x[2]||!x[3])""")
     print("roundtrip problems:",rt, "count", pg.evaluate("BUILTIN.length"), "course ok", pg.evaluate("COURSE.every(id=>findSong(id))"))
     # play course step 1 perfectly in wait mode, finish

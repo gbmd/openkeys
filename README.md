@@ -5,6 +5,8 @@ Made for people who have never played and can't read music yet.
 
 ## Features
 
+- **Meet your piano**: a 3-minute guided start that teaches the keyboard (black-key groups, octaves, middle C, how to find every note) while OpenKeys learns your piano: room noise (mic sensitivity), tuning, how your low notes sound, and your piano's own sound for playback. The session can be downloaded as a WAV with a labels file (Audacity format).
+
 - **Falling notes + sheet music** in sync, keys light up, finger numbers, note names (C D E, German H, or Do Re Mi)
 - **Plays with your real piano** through the microphone (pitch detection in the browser), a **MIDI keyboard** (Web MIDI), the on-screen keys or your computer keyboard
 - **Wait for me** mode (pauses until you hit the right key) and **Keep tempo** mode with Perfect / Good / Early / Late feedback
@@ -50,6 +52,8 @@ python3 mkxml.py
 python3 tmic.py mary.wav s_mary 20      # mic detection
 python3 t2.py                           # features
 python3 t3.py                           # timing / calibration
+python3 mkreal.py r.wav "38 50 57 38" 1.1 && python3 tlow.py r.wav "D2 D3 A3 D2" 8   # realistic low notes (HPF=, DETUNE=, SEED= env vars)
+python3 mkreal.py tour.wav "60 36 38 40 43 45 48 50 55 57 64 67 72 79 84" 3.4 5.0 && python3 ttour.py   # full setup run
 ```
 
 They need `pip install playwright numpy` and `playwright install chromium` (or set `CHROME=/path/to/chrome`).

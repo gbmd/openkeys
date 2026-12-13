@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b=p.chromium.launch(executable_path=CHROME,args=["--autoplay-policy=no-user-gesture-required"])
     pg=b.new_page(viewport={"width":390,"height":760}); errs=[]
     pg.on("pageerror",lambda e:errs.append(str(e)))
-    pg.goto("http://localhost:8123/index.html"); pg.wait_for_timeout(600); pg.click("#sHelpS .pri.x")
+    pg.goto("http://localhost:8123/index.html"); pg.wait_for_timeout(600); pg.click("text=Skip for now")
     # player who presses exactly when the bar visually touches the keyboard (+ given delay, src)
     def run(src,delay):
         pg.evaluate(f"""closeSheets(); settings.mode='play'; settings.speed=1; loadSong(findSong('s_ode')); start();
