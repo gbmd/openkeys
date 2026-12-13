@@ -18,6 +18,7 @@ export const DEF = {
   midi: false,
   dailyGoal: 10,
   autoSpeed: false,
+  keyChoices: true,
   latAuto: true,
 };
 export function freshState() {

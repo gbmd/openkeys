@@ -10,6 +10,7 @@ import { checkBadges, markDay } from '../state/progress.js';
 import { save, settings, state, today } from '../state/store.js';
 import { closeSheets, hideMsg, openSheet, showPauseMsg, showStartMsg, syncUI, toast } from '../ui/core.js';
 import { TOUR, tourOnNote } from '../ui/tour.js';
+import { armChoices, choiceNote } from '../ui/key-choice.js';
 import { $, clamp, now } from '../util.js';
 
 /** Optional callbacks for tests and debugging, e.g. hooks.onNote = (midi, source, result) => {} */
@@ -343,6 +344,10 @@ export function noteOn(m, src, vel = 0.8) {
     tourOnNote(m, src, t);
     return;
   }
+  if ((!G.playing || G.demo) && choiceNote(m, src, src === 'mic' ? Mic.lastVia : null)) {
+    G.pressed.set(m, { kind: 'ok', until: t + 400, src });
+    return;
+  }
   let res = 'neutral';
   if (G.playing && !G.demo && !G.finished) {
     G.rec.push({ t, m, on: true, v: vel });
@@ -599,6 +604,7 @@ export function finish() {
   const ci = COURSE.indexOf(s.id);
   $('#rNext').textContent = ci >= 0 ? 'Next in course ›' : 'Next ›';
   openSheet('sRes');
+  armChoices([$('#rRetry'), $('#rNext'), $('#rLoop')], 'sheet');
   checkBadges({
     acc,
     stars,

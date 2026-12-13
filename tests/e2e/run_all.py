@@ -9,6 +9,7 @@ TESTS = [
     ["features.py"],
     ["timing.py"],
     ["setup_tour.py"],
+    ["key_choice.py"],
 ]
 failed = 0
 for t in TESTS:

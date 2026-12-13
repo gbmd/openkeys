@@ -1,5 +1,6 @@
 // Microphone input: onset + pitch detection, low-note correction, chord check, session recorder.
 import { Detector } from './detector.js';
+import { choiceExpected } from '../ui/key-choice.js';
 import { AC, ensureAudio } from './sound.js';
 import { G, bpsNow, effMode, hit, inLat, noteOn, stepCheck, vBeat } from '../engine/engine.js';
 import { freqOf } from '../music/notes.js';
@@ -185,7 +186,7 @@ export const Mic = {
       sub2: P.sub2 || 0.3,
       sub3: P.sub3 || 0.4,
       knock: P.knock || 0,
-      expected: this.tourExpect ? this.tourExpect() : expectedForMic(),
+      expected: this.tourExpect ? this.tourExpect() : choiceExpected() || expectedForMic(),
     });
     if (this.det.frame % 3 === 0) chordListen(t);
     for (const d of out) {

@@ -4,6 +4,7 @@ import { G, LATE, bpsNow, effMode, isEar, vBeat } from '../engine/engine.js';
 import { isBlack, nm } from '../music/notes.js';
 import { settings } from '../state/store.js';
 import { TOUR } from '../ui/tour.js';
+import { choiceKeys } from '../ui/key-choice.js';
 import { $, clamp } from '../util.js';
 
 export let VB = 0;
@@ -111,7 +112,7 @@ export function draw(t) {
     showHints = hintsVisible(t);
   if (staffH) drawStaff(0, staffH, t, sheetOnly, showHints, !!(s.drill || s.sheet));
   if (!sheetOnly) drawLanes(staffH, kbTop, t, tg, ear);
-  drawKeyboard(kbTop, kbH, t, showHints ? tg : []);
+  drawKeyboard(kbTop, kbH, t, (showHints ? tg : []).concat(choiceKeys()));
 }
 export function drawFx(t, xOf, yBase) {
   G.fx = G.fx.filter(f => t - f.t0 < 800);
@@ -235,6 +236,7 @@ export function drawKeyboard(top, h, t, tg) {
       return COL.neutral;
     }
     const n = tmap.get(m);
+    if (n && n.h === 'X') return '#c9a7ff';
     if (n) return n.h === 'L' ? (black ? '#c46f1f' : '#ffc890') : black ? '#2f78c9' : '#a9d0ff';
     return black ? '#1a1c22' : '#f3f3f6';
   };

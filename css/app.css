@@ -590,3 +590,18 @@ summary {
   cursor: pointer;
   color: var(--ac);
 }
+.keycap {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #c9a7ff;
+  color: #1b1030;
+  font-size: 12px;
+  font-weight: 700;
+  vertical-align: 1px;
+}
+button.picked {
+  outline: 3px solid #c9a7ff;
+  transform: scale(1.06);
+}

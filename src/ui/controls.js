@@ -67,6 +67,10 @@ $('#sReset').onclick = () => {
     toast('Progress reset');
   }
 };
+$('#sKeyChoice').onchange = e => {
+  settings.keyChoices = e.target.checked;
+  save();
+};
 $('#sHelp').onclick = () => openSheet('sHelpS');
 $('#sTour').onclick = tourStart;
 $('#sCalibWav').onclick = downloadCalib;

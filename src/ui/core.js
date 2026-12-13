@@ -1,4 +1,5 @@
 // UI basics: toasts, sheets, start/pause messages, header/HUD sync, settings sync.
+import { armChoices, disarmChoices } from './key-choice.js';
 import { Mic } from '../audio/mic.js';
 import { sampStat, stopPreview } from '../audio/sound.js';
 import { COURSE } from '../content/course.js';
@@ -28,6 +29,7 @@ export function openSheet(id) {
 export function closeSheets() {
   document.querySelectorAll('.sheet').forEach(s => (s.hidden = true));
   stopPreview();
+  disarmChoices('sheet');
 }
 document.querySelectorAll('.sheet').forEach(sh => {
   sh.addEventListener('click', e => {
@@ -43,6 +45,7 @@ document.querySelectorAll('.sheet').forEach(sh => {
 });
 export function hideMsg() {
   $('#msg').hidden = true;
+  disarmChoices();
 }
 export function msgBox(title, text, buttons) {
   const m = $('#msg');
@@ -66,6 +69,7 @@ export function msgBox(title, text, buttons) {
   }
   m.appendChild(row);
   m.hidden = false;
+  if (!TOUR.on) armChoices([...row.children]);
 }
 export function showStartMsg() {
   const s = G.song;
@@ -136,6 +140,7 @@ export function syncSettings() {
   $('#sPiano').value = settings.piano;
   $('#sGoal').value = String(settings.dailyGoal);
   $('#sAuto').checked = settings.autoSpeed;
+  $('#sKeyChoice').checked = settings.keyChoices;
   const P = state.piano;
   $('#tourStat').textContent = P.done
     ? `Done · ${P.notes || 0} notes heard · ${Math.abs(P.tune || 0) < 8 ? 'in tune' : (P.tune > 0 ? '+' : '') + P.tune + ' cents'} · ${P.samples || 0} sounds recorded`
