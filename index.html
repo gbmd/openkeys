@@ -195,6 +195,7 @@ summary{cursor:pointer;color:var(--ac)}
   <div class="set"><span>Daily goal</span><select id="sGoal"><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="20">20 min</option><option value="30">30 min</option><option value="45">45 min</option></select></div>
   <h4>Your data</h4>
   <p class="muted">Progress, badges and your own songs are saved in this browser automatically. Download a save file to back up or move to another device.</p>
+  <div class="set"><span>Keep my data safe<small id="persistStat">Checking…</small></span><button id="sPersist">Protect</button></div>
   <div class="row"><button id="sExport">⤓ Download save</button><button id="sImport">⤒ Load save / songs</button><button id="sReset" class="danger">Reset progress</button></div>
   <div class="row"><button id="sHelp">How it works</button></div>
   <p class="muted">Piano samples: Salamander Grand Piano by Alexander Holm (CC BY 3.0), served by the Tone.js project.</p>
@@ -933,7 +934,7 @@ function finish(){
   const s=G.song, mode=effMode(), acc=scoreNow(), stars=acc>=95?3:acc>=80?2:acc>=60?1:0;
   const p=state.progress[s.id]||{best:0,stars:0,plays:0}, isBest=p.plays>0&&acc>p.best;
   p.plays++; p.best=Math.max(p.best,acc); p.stars=Math.max(p.stars,stars); p.last=Date.now(); state.progress[s.id]=p;
-  markDay();
+  markDay(); persistStorage(true);
   const notes=[];
   if(isBest) notes.push('New personal best!');
   if(s.gen&&s.gen.type==='sight'){ const L=state.adaptive.sight||1; if(acc>=90&&L<5){ state.adaptive.sight=L+1; notes.push(`Level up! Sight-reading level ${L+1}.`); } else if(acc<60&&L>1){ state.adaptive.sight=L-1; notes.push(`Back to level ${L-1} for now.`); } }
@@ -1431,6 +1432,16 @@ $('#lpGo').onclick=()=>setLoop(clamp(Math.round(+$('#lpA').value||1),1,G.bars),c
 $('#lpClear').onclick=clearLoop;
 $('#lpAuto').onchange=e=>setAutoSpeed(e.target.checked);
 
+/* persistent storage */
+async function persistStorage(ask){
+  const el=document.getElementById('persistStat'), btn=document.getElementById('sPersist');
+  if(!navigator.storage||!navigator.storage.persist){ el.textContent="This browser can't protect saved data. Download a save file now and then."; btn.hidden=true; return false; }
+  let ok=false;
+  try{ ok=await navigator.storage.persisted(); if(!ok&&ask) ok=await navigator.storage.persist(); }catch(e){}
+  el.textContent=ok?"Protected ✓ The browser won't clear your progress to free up space.":"Not protected yet. The browser may clear it if storage runs low or you stay away for a long time.";
+  btn.hidden=ok; return ok;
+}
+
 /* wake lock */
 let wl=null;
 async function keepAwake(on){ try{ if(on&&!wl&&navigator.wakeLock){ wl=await navigator.wakeLock.request('screen'); wl.addEventListener('release',()=>wl=null); } else if(!on&&wl){ await wl.release(); wl=null; } }catch(e){} }
@@ -1458,7 +1469,7 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>{ const m=heldKeys.get(e.code); if(m!==undefined){ heldKeys.delete(e.code); noteOff(m,'key'); } });
 document.addEventListener('visibilitychange',()=>{ if(document.hidden&&G.playing) pause(); });
-document.addEventListener('pointerdown',()=>{ if(settings.micOn&&!Mic.on&&!Mic.starting){ Mic.starting=true; Mic.start().finally(()=>Mic.starting=false); } },{once:true});
+document.addEventListener('pointerdown',()=>{ persistStorage(true); if(settings.micOn&&!Mic.on&&!Mic.starting){ Mic.starting=true; Mic.start().finally(()=>Mic.starting=false); } },{once:true});
 
 $('#bLib').onclick=$('#songInfo').onclick=()=>{ if(G.playing) pause(); openSheet('sLib'); };
 $('#bPlay').onclick=togglePlay; $('#bRestart').onclick=restart;
@@ -1472,6 +1483,7 @@ $('#cLoop').onclick=openLoop;
 $('#sImport').onclick=pickFile; $('#sExport').onclick=exportSave;
 $('#sReset').onclick=()=>{ if(confirm('Reset all scores, stars, badges and stats? Your own songs are kept.')){ state.lat={}; state.progress={}; state.stats={practiceSec:0,days:[],daily:{},goalDay:''}; state.badges={}; state.adaptive={sight:1}; save(); syncUI(); toast('Progress reset'); } };
 $('#sHelp').onclick=()=>openSheet('sHelpS');
+$('#sPersist').onclick=async()=>{ const ok=await persistStorage(true); toast(ok?'Your progress is protected ✓':'The browser said not yet. It usually agrees once you have used the site for a while, bookmarked it, or added it to your home screen.',4500); };
 $('#sMidi').onclick=()=>connectMidi(false);
 $('#sCal').onclick=calibrate;
 $('#sLatAuto').onchange=e=>{ settings.latAuto=e.target.checked; save(); };
@@ -1513,6 +1525,7 @@ resize();
 if(!readHash()) loadSong(findSong(settings.lastSong)||BUILTIN[0]);
 syncUI();
 if(settings.midi) connectMidi(true);
+persistStorage(false);
 addEventListener('hashchange',()=>{ if(/[#&]s=/.test(location.hash)){ closeSheets(); readHash(); } });
 if(!settings.seenHelp) openSheet('sHelpS');
 if(document.fonts&&document.fonts.load) document.fonts.load(`20px 'Noto Music'`,'\u{1D11E}').then(()=>{ glyphOK=null; }).catch(()=>{});
