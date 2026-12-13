@@ -208,15 +208,18 @@ export function start() {
   if (G.finished) prepare(!G.loop);
   hideMsg();
   closeSheets();
+  const fresh = !G.started;
   G.playing = true;
   G.started = true;
   keepAwake(true);
   if (settings.micOn && !Mic.on) Mic.start();
+  Mic.keepStart(fresh);
 }
 export function pause() {
   if (!G.playing) return;
   G.playing = false;
   keepAwake(false);
+  Mic.keepStop();
   if (G.demo) {
     G.demo = false;
     resetRun();
@@ -363,7 +366,7 @@ export function noteOn(m, src, vel = 0.8) {
   }
   let res = 'neutral';
   if (G.playing && !G.demo && !G.finished) {
-    G.rec.push({ t, m, on: true, v: vel });
+    G.rec.push({ t, m, on: true, v: vel, s: src });
     res = judge(m, src, t);
     if (res !== 'neutral') G.srcs[src] = (G.srcs[src] || 0) + 1;
   }
@@ -642,6 +645,7 @@ export function finish() {
   G.playing = false;
   G.finished = true;
   keepAwake(false);
+  Mic.keepStop();
   G.take = G.rec.slice();
   const s = G.song,
     mode = effMode(),

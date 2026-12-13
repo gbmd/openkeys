@@ -19,18 +19,18 @@ then `draw()` and `hud()`.
 
 ## Folders
 
-| Folder | What lives there |
-| --- | --- |
-| `src/music/` | Note names, the text song format (`parseNotation` / `toNotation`) |
-| `src/content/` | Built-in lessons, songs, drills, course order, badges, exercise generators |
-| `src/import/` | MIDI file and MusicXML / .mxl readers |
-| `src/state/` | Saved state (localStorage), progress and badges, IndexedDB, persistent storage |
-| `src/audio/` | Output (synth, samples, the user's own piano), DSP, the pure `Detector`, the microphone |
-| `src/input/` | Pointer/computer keyboard and Web MIDI input |
-| `src/engine/` | Practice engine (timing, judging, loops, latency), calibration, recordings |
-| `src/render/` | Canvas drawing: falling notes, keyboard, grand staff |
-| `src/coach/` | AI coach: `report.js` (run / check-in report, pure), `openrouter.js` (request, system prompt, JSON extraction, errors), `validate.js` (checks the answer against the app, pure) |
-| `src/ui/` | Sheets and dialogs: library, editor, import/export, loop, settings wiring, the setup tour |
+| Folder         | What lives there                                                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/music/`   | Note names, the text song format (`parseNotation` / `toNotation`)                                                                                                               |
+| `src/content/` | Built-in lessons, songs, drills, course order, badges, exercise generators                                                                                                      |
+| `src/import/`  | MIDI file and MusicXML / .mxl readers                                                                                                                                           |
+| `src/state/`   | Saved state (localStorage), progress and badges, IndexedDB, persistent storage                                                                                                  |
+| `src/audio/`   | Output (synth, samples, the user's own piano), DSP, the pure `Detector`, the microphone                                                                                         |
+| `src/input/`   | Pointer/computer keyboard and Web MIDI input                                                                                                                                    |
+| `src/engine/`  | Practice engine (timing, judging, loops, latency), calibration, recordings                                                                                                      |
+| `src/render/`  | Canvas drawing: falling notes, keyboard, grand staff                                                                                                                            |
+| `src/coach/`   | AI coach: `report.js` (run / check-in report, pure), `openrouter.js` (request, system prompt, JSON extraction, errors), `validate.js` (checks the answer against the app, pure) |
+| `src/ui/`      | Sheets and dialogs: library, editor, import/export, loop, settings wiring, the setup tour                                                                                       |
 
 ## Note detection (`src/audio/detector.js`)
 

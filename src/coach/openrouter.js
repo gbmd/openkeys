@@ -1,5 +1,7 @@
 // Talks to OpenRouter (https://openrouter.ai). The key is only ever sent in the Authorization header
 // of this one request; it is never logged or put into error messages.
+import { textOfContent } from './attach.js';
+
 export const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 export const DEFAULT_MODEL = 'openai/gpt-4o-mini';
 export const TIMEOUT_MS = 45000;
@@ -62,6 +64,7 @@ export function buildFollowupMessages(report, firstAnswer, turns) {
   // keep the history bounded: only the most recent turns, and it always starts with a user turn
   let recent = t.slice(-(MAX_FOLLOWUPS * 2 - 1));
   while (recent.length && recent[0].role !== 'user') recent = recent.slice(1);
+  // images / audio only travel with the turn they were attached to, not again with every later question
   return [
     ...buildMessages(report),
     {
@@ -69,7 +72,10 @@ export function buildFollowupMessages(report, firstAnswer, turns) {
       content: typeof firstAnswer === 'string' ? firstAnswer : JSON.stringify(firstAnswer),
     },
     { role: 'system', content: FOLLOWUP_PROMPT },
-    ...recent.map(x => ({ role: x.role, content: x.content })),
+    ...recent.map((x, i) => ({
+      role: x.role,
+      content: Array.isArray(x.content) && i !== recent.length - 1 ? textOfContent(x.content) : x.content,
+    })),
   ];
 }
 export function buildFollowupBody(model, messages) {
@@ -235,6 +241,27 @@ export function httpError(status, detail) {
     );
   return new CoachError(`OpenRouter had a problem (${status}). Try again in a moment.${d}`, 'server');
 }
+/** The model or provider refused a request that carried an image and / or audio. */
+export function mediaError(kinds) {
+  const need = kinds.includes('audio')
+    ? 'a model that can listen to audio (for example google/gemini-2.5-flash or openai/gpt-4o-audio-preview)'
+    : 'a model that can see images (for example openai/gpt-4o or google/gemini-2.5-flash)';
+  return new CoachError(
+    `This model could not take the ${kinds.join(' and ')} you attached. Choose ${need} in Settings → AI coach, or switch the attachment off and ask again.`,
+    'media',
+  );
+}
+/** 'image' / 'audio' parts used in a message list's last user turn. */
+export function mediaKinds(messages) {
+  const last = [...messages].reverse().find(m => m.role === 'user');
+  const out = [];
+  if (last && Array.isArray(last.content))
+    for (const p of last.content) {
+      const k = p.type === 'image_url' ? 'image' : p.type === 'input_audio' ? 'audio' : null;
+      if (k && !out.includes(k)) out.push(k);
+    }
+  return out;
+}
 function textOf(data) {
   const c =
     data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
@@ -242,7 +269,7 @@ function textOf(data) {
   return typeof c === 'string' ? c : '';
 }
 /** POSTs a chat request and resolves to { data, text, cutOff }. Maps every failure to a CoachError. */
-async function post(body, { key, referer, signal, timeoutMs = TIMEOUT_MS, fetchFn }) {
+async function post(body, { key, referer, signal, timeoutMs = TIMEOUT_MS, fetchFn, media }) {
   if (!key) throw new CoachError('No OpenRouter key yet. Add one in Settings → AI coach.', 'nokey');
   const ctl = new AbortController();
   let timedOut = false;
@@ -283,7 +310,10 @@ async function post(body, { key, referer, signal, timeoutMs = TIMEOUT_MS, fetchF
       data = await res.json();
     } catch (e) {}
     const errMsg = data && data.error && (data.error.message || data.error);
-    if (!res.ok) throw httpError(res.status, typeof errMsg === 'string' ? errMsg : '');
+    if (!res.ok) {
+      if (media && [400, 404, 415, 422].includes(res.status)) throw mediaError(media);
+      throw httpError(res.status, typeof errMsg === 'string' ? errMsg : '');
+    }
     if (data && data.error)
       throw httpError(+data.error.code || 500, typeof errMsg === 'string' ? errMsg : '');
     const cutOff = !!(data && data.choices && data.choices[0] && data.choices[0].finish_reason === 'length');
@@ -311,7 +341,11 @@ export async function askCoach({ model, report, ...rest }) {
 }
 /** Sends the conversation so far; resolves to the answer text (plain text, maybe with a ```json block). */
 export async function askFollowup({ model, messages, ...rest }) {
-  const { text, cutOff } = await post(buildFollowupBody(model, messages), rest);
+  const kinds = mediaKinds(messages);
+  const { text, cutOff } = await post(buildFollowupBody(model, messages), {
+    ...rest,
+    media: kinds.length ? kinds : null,
+  });
   if (!text.trim())
     throw new CoachError(
       cutOff

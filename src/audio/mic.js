@@ -92,10 +92,12 @@ export const Mic = {
     settings.micOn = true;
     save();
     syncUI();
+    if (G.playing && !G.demo) this.keepStart(false);
     return true;
   },
   stop() {
     this.stopRec();
+    this.keepStop();
     if (this.stream) this.stream.getTracks().forEach(t => t.stop());
     try {
       this.src && this.src.disconnect();
@@ -149,6 +151,35 @@ export const Mic = {
       this.sp = null;
     }
     return ch;
+  },
+  // "Keep last run": the mic audio of the run in progress, in memory only (never stored), for the coach.
+  keepStart(fresh) {
+    if (fresh || !this.kept) this.kept = null;
+    if (!this.on || !this.src || this.kp || G.demo) return;
+    const kept = this.kept || (this.kept = { chunks: [], len: 0, sr: AC.sampleRate });
+    this.kp = AC.createScriptProcessor(4096, 1, 1);
+    this.kp.onaudioprocess = e => {
+      if (!G.playing || kept.len >= kept.sr * 90) return;
+      const d = e.inputBuffer.getChannelData(0),
+        c = new Int16Array(d.length);
+      for (let i = 0; i < d.length; i++) c[i] = Math.max(-32768, Math.min(32767, Math.round(d[i] * 32767)));
+      kept.chunks.push(c);
+      kept.len += c.length;
+    };
+    this.kz = AC.createGain();
+    this.kz.gain.value = 0;
+    this.src.connect(this.kp);
+    this.kp.connect(this.kz);
+    this.kz.connect(AC.destination);
+  },
+  keepStop() {
+    if (!this.kp) return;
+    try {
+      this.src.disconnect(this.kp);
+      this.kp.disconnect();
+      this.kz.disconnect();
+    } catch (e) {}
+    this.kp = this.kz = null;
   },
   grab(sec) {
     const R = this.ring;

@@ -10,6 +10,8 @@ import {
   buildMessages,
   extractAction,
 } from '../coach/openrouter.js';
+import { describeMedia, turnContent } from '../coach/attach.js';
+import { makeChips } from './coach-attach.js';
 import { clampText, validateAction, validateCoach } from '../coach/validate.js';
 import { BUILTIN } from '../content/songs.js';
 import { COURSE } from '../content/course.js';
@@ -99,6 +101,7 @@ export function openCoach(kind) {
     hasSong: id => !!findSong(id),
     barsOf,
     currentId: kind === 'run' ? G.lastRun.songId : null,
+    kind,
   };
   askCoach({
     key: settings.aiKey.trim(),
@@ -221,7 +224,17 @@ function resetChat() {
   $('#coachFollow').textContent = '';
 }
 function startChat(report, ctx, first) {
-  conv = { report, ctx, first, turns: [], busy: false };
+  conv = {
+    report,
+    ctx,
+    first,
+    turns: [],
+    busy: false,
+    log: [],
+    chips: makeChips(ctx.kind, report),
+    on: new Set(),
+  };
+  renderAttach();
   const chips = $('#coachChips');
   chips.innerHTML = '';
   for (const t of CHIPS) {
@@ -236,6 +249,24 @@ function startChat(report, ctx, first) {
   $('#coachForm').hidden = false;
   setBusy(false);
   $('#coachChat').hidden = false;
+}
+function renderAttach() {
+  const row = $('#coachAttach');
+  row.innerHTML = '';
+  for (const c of conv.chips) {
+    const b = el('button', conv.on.has(c.id) ? 'on' : null, `${c.icon} ${c.label} · ${c.size}`);
+    b.type = 'button';
+    b.dataset.attach = c.id;
+    b.setAttribute('aria-pressed', conv.on.has(c.id));
+    b.onclick = () => {
+      conv.on.has(c.id) ? conv.on.delete(c.id) : conv.on.add(c.id);
+      renderAttach();
+    };
+    row.appendChild(b);
+  }
+  $('#coachAttachBox').hidden = !conv.chips.length;
+  const hints = conv.chips.filter(c => conv.on.has(c.id) && c.hint).map(c => c.hint);
+  $('#coachAttachNote').textContent = hints.join(' ');
 }
 function setBusy(on) {
   if (conv) conv.busy = on;
@@ -252,19 +283,31 @@ function bubble(cls, text) {
 }
 function showSent() {
   if (!conv) return;
-  const msgs = buildFollowupMessages(conv.report, conv.first, conv.turns).slice(2);
-  $('#coachFollow').textContent = JSON.stringify(msgs, null, 1);
-  $('#coachFollowBox').hidden = !conv.turns.length;
+  // what actually went out, as it went out (attachments described instead of their base64 payload)
+  $('#coachFollow').textContent = JSON.stringify(describeMedia(conv.log), null, 1);
+  $('#coachFollowBox').hidden = !conv.log.length;
 }
 function ask(text) {
   const c = conv;
   text = clampText(text, 300);
   if (!c || c.busy || !text) return;
   if (c.turns.filter(t => t.role === 'user').length >= MAX_FOLLOWUPS) return;
-  c.turns.push({ role: 'user', content: text });
+  const used = c.chips.filter(x => c.on.has(x.id));
+  const extras = {},
+    media = [];
+  for (const x of used) {
+    const b = x.build();
+    Object.assign(extras, b.extras || {});
+    media.push(...(b.media || []));
+  }
+  c.turns.push({ role: 'user', content: turnContent(text, extras, media) });
+  c.log.push(c.turns[c.turns.length - 1]);
+  c.on = new Set();
+  renderAttach();
   $('#coachChips').hidden = true;
   $('#coachQ').value = '';
-  bubble('me', text);
+  const me = bubble('me', text);
+  if (used.length) me.appendChild(el('small', 'att', '📎 ' + used.map(x => x.label).join(', ')));
   const wait = bubble('bot', '');
   wait.innerHTML = '<div class="spin"><i></i><span>Thinking…</span></div>';
   showSent();
@@ -284,6 +327,7 @@ function ask(text) {
       const a = action && validateAction(action, c.ctx);
       wait.textContent = reply || (a ? 'Here is something to try:' : '…');
       c.turns.push({ role: 'assistant', content: raw.trim() });
+      c.log.push(c.turns[c.turns.length - 1]);
       if (a) wait.appendChild(actionButton(a, 'pri'));
       wait.scrollIntoView({ block: 'nearest' });
     })
@@ -291,6 +335,9 @@ function ask(text) {
       if (conv !== c) return;
       // the question was not answered: take it back so that it can be sent again
       c.turns.pop();
+      c.log.pop();
+      c.on = new Set(used.map(x => x.id));
+      renderAttach();
       wait.className = 'cmsg bot err';
       wait.textContent =
         e && e.code === 'abort' ? 'Stopped.' : e && e.message ? e.message : 'Something went wrong.';
