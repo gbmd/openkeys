@@ -61,7 +61,6 @@ export const G = {
   lastRun: null,
 };
 const RUN_LOG_MAX = 400;
-export const TOL = 0.3;
 export const EARLY = 0.25;
 export const LATE = 0.32;
 export function audLat() {

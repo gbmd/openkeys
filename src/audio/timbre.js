@@ -635,15 +635,14 @@ export function renderVoice(v, sr, seconds, seed = 1) {
   }
   // hammer noise: band-passed noise burst, ~8 ms
   let r = 12345 + seed,
-    lp = 0,
-    hp = 0;
+    lp = 0;
   const a = Math.exp((-2 * Math.PI * v.nf) / sr),
     nn = Math.round(sr * 0.04);
   for (let i = 0; i < nn && i < n; i++) {
     r = (r * 1664525 + 1013904223) >>> 0;
     const u = r / 2147483648 - 1;
     lp = lp * a + u * (1 - a);
-    hp = u - lp; // crude high-pass
+    const hp = u - lp; // crude high-pass
     y[i] += v.nz * 0.5 * hp * Math.exp(-i / (0.008 * sr));
   }
   return y;

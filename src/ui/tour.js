@@ -1,7 +1,7 @@
 // "Meet your piano": guided keyboard intro that also calibrates to the user's piano.
 import { FFT, powerSpectrum, subEv } from '../audio/dsp.js';
 import { Mic } from '../audio/mic.js';
-import { wavBlob } from '../audio/own-piano.js';
+import { wavBlob } from '../audio/setup-recording.js';
 import { AC, sampStat } from '../audio/sound.js';
 import { analyzeNote, buildModel, compact, isModel } from '../audio/timbre.js';
 import { calibrate } from '../engine/calibration.js';

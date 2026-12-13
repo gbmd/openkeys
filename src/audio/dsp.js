@@ -102,15 +102,6 @@ export function subEv(pw, bin, f, r) {
   }
   return tot > 0 ? ex / tot : 0;
 }
-export function harmMatch(pw, bin, f) {
-  let h = 0,
-    tot = 0;
-  for (let k = 1; k <= 10 && k * f < 4000; k++) h += pkPow(pw, bin, k * f);
-  const i0 = Math.floor(40 / bin),
-    i1 = Math.min(pw.length - 1, Math.ceil(4000 / bin));
-  for (let i = i0; i <= i1; i++) tot += pw[i];
-  return tot > 0 ? h / tot : 0;
-}
 /** Biquad high-pass sections (RBJ) of a 4th-order Butterworth: [[b0,b1,b2,a1,a2], ...]. */
 export function hp4Coefs(fc, sr) {
   const w = (2 * Math.PI * fc) / sr,

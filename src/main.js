@@ -13,7 +13,7 @@ import { tourTick } from './ui/tour.js';
 import { now } from './util.js';
 import * as m0 from './audio/dsp.js';
 import * as m1 from './audio/mic.js';
-import * as m2 from './audio/own-piano.js';
+import * as m2 from './audio/setup-recording.js';
 import * as m3 from './audio/sound.js';
 import * as m4 from './content/course.js';
 import * as m5 from './content/songs.js';
@@ -55,7 +55,7 @@ import * as m37 from './audio/piano-synth.js';
 const MODULES = {
   'audio/dsp': m0,
   'audio/mic': m1,
-  'audio/own-piano': m2,
+  'audio/setup-recording': m2,
   'audio/sound': m3,
   'content/course': m4,
   'content/songs': m5,
