@@ -10,6 +10,7 @@ TESTS = [
     ["timing.py"],
     ["setup_tour.py"],
     ["key_choice.py"],
+    ["key_choice_noise.py"],
     ["coach.py"],
 ]
 failed = 0

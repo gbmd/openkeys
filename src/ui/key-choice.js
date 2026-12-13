@@ -1,6 +1,10 @@
 // Hands-free choices: dialog buttons ("Again", "Next", ...) get a piano key. Playing that key
 // (on the real piano via mic or MIDI, or on screen) presses the button.
-import { settings } from '../state/store.js';
+import { settings, state } from '../state/store.js';
+import { Mic } from '../audio/mic.js';
+import { AC } from '../audio/sound.js';
+import { FFT } from '../audio/dsp.js';
+import { notePresent } from '../audio/detector.js';
 import { nm } from '../music/notes.js';
 import { now } from '../util.js';
 
@@ -55,12 +59,30 @@ export function choiceNote(m, src, via) {
   if (src === 'mic' && via !== 'expect') return false; // only trust notes the detector verified
   const c = set.find(c => (((m - c.m) % 12) + 12) % 12 === 0);
   if (!c) return false;
+  // The mic is stricter here than while practising: a glass put down or a bump must not press a button.
+  // The note has to be clearly louder than the normal threshold and still sound like that note a moment later.
+  if (src === 'mic' && Mic.level < Mic.thr() * MIC_LOUDER) return false;
   const el = c.el;
   el.classList.add('picked');
-  setTimeout(() => {
-    el.classList.remove('picked');
-    el.click();
-  }, 180);
   choice.at = now() + 10000; // one press per dialog
+  setTimeout(
+    () => {
+      if (src === 'mic' && !stillSounding(m)) {
+        el.classList.remove('picked');
+        choice.at = now() - ARM_DELAY; // not confirmed: listen again
+        return;
+      }
+      el.classList.remove('picked');
+      el.click();
+    },
+    src === 'mic' ? CONFIRM_MS : 180,
+  );
   return true;
+}
+const MIC_LOUDER = 2; // about 6 dB above the practice threshold
+const CONFIRM_MS = 260;
+function stillSounding(m) {
+  if (!Mic.on || Mic.level < Mic.thr() * 1.4) return false;
+  const tune = (state.piano && state.piano.tune) || 0;
+  return notePresent(Mic.spectrum(), AC.sampleRate / FFT.N, m, tune, 0.55).ok;
 }
