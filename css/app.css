@@ -825,3 +825,6 @@ a.btn {
 #coachChat [hidden] {
   display: none !important;
 }
+#contRow > button {
+  flex: 1 1 100%;
+}

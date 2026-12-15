@@ -123,7 +123,7 @@ export function renderLib() {
   if (!state.piano.done) {
     const b = document.createElement('button');
     b.className = 'pri';
-    b.style.flex = '1';
+
     b.textContent = '🎹 Meet your piano (start here)';
     b.onclick = tourStart;
     cr.appendChild(b);
@@ -133,7 +133,7 @@ export function renderLib() {
   if (ns) {
     const b = document.createElement('button');
     b.className = 'pri';
-    b.style.flex = '1';
+
     b.textContent = `▶ Continue course: ${ns.title}`;
     b.onclick = () => {
       loadSong(ns);

@@ -1,0 +1,30 @@
+name: 🐞 Bug report
+description: Something doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: How were you playing?
+      options: [Real piano + microphone, MIDI keyboard, On-screen keys, Computer keyboard, Not playing]
+  - type: input
+    id: browser
+    attributes:
+      label: Browser and device
+      placeholder: e.g. Chrome 131 on a Pixel 8, Firefox on a MacBook
+  - type: input
+    id: piece
+    attributes:
+      label: Lesson or song
+      placeholder: e.g. "Ode to Joy (both hands)", Keep tempo, 75 %
+  - type: textarea
+    id: extra
+    attributes:
+      label: Screenshots or anything else

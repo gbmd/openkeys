@@ -1,0 +1,31 @@
+name: 🎤 The microphone mishears my piano
+description: Wrong, missing or ghost notes when playing a real piano
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        The most helpful thing is a recording of the setup:
+        run **☰ → Meet your piano**, then **⚙ → Your data → Setup recording** and attach both files
+        (the `.wav` and the `-labels.txt`) here, zipped if needed. The recording only contains what the app asked you to play.
+  - type: textarea
+    id: what
+    attributes:
+      label: Which notes go wrong?
+      placeholder: e.g. low D2 is heard as D3, glasses clinking press buttons, high notes are missed …
+    validations:
+      required: true
+  - type: input
+    id: piano
+    attributes:
+      label: Piano and room
+      placeholder: e.g. old upright, small room, phone on the music stand
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+  - type: textarea
+    id: files
+    attributes:
+      label: Setup recording (WAV + labels)
+      description: Drag the files in here.
