@@ -6,11 +6,12 @@ const vlq = n => {
   while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80);
   return b;
 };
-function smf(notes, ppq = 480) {
+function smf(notes, ppq = 480, time = null) {
   const ev = [];
   for (const [t, d, m] of notes) ev.push([t * ppq, 0x90, m, 90], [(t + d) * ppq, 0x80, m, 0]);
   ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
   const trk = [...vlq(0), 0xff, 0x51, 3, 0x07, 0xa1, 0x20];
+  if (time) trk.push(0, 0xff, 0x58, 4, time[0], time[1], 24, 8);
   let last = 0;
   for (const e of ev) {
     trk.push(...vlq(e[0] - last), e[1], e[2], e[3]);
@@ -61,6 +62,21 @@ describe('MIDI file import', () => {
       [1, 1, 62, 'R'],
       [2, 2, 60, 'R'],
     ]);
+  });
+  it('reads the time signature and only cuts whole empty bars', () => {
+    const s = parseMidi(
+      smf(
+        [
+          [5, 1, 67],
+          [6, 3, 72],
+        ],
+        480,
+        [3, 2],
+      ),
+    );
+    expect(s).toMatchObject({ meter: '3/4', beatsPerBar: 3 });
+    expect(s.notes.map(n => n.t)).toEqual([2, 3]);
+    expect(parseMidi(smf([[0, 1, 60]], 480, [6, 3]))).toMatchObject({ meter: '6/8', beatsPerBar: 3 });
   });
   it('rejects other files', () => {
     expect(() => parseMidi(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]).buffer)).toThrow();

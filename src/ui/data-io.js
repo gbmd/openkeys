@@ -88,15 +88,24 @@ export function importSongObj(s, load) {
   if (!s || typeof s !== 'object') return false;
   let src = s.src;
   if (!src && Array.isArray(s.notes))
-    src = toNotation({ title: s.title, bpm: s.bpm, beatsPerBar: s.beatsPerBar, notes: s.notes }, true);
+    src = toNotation(
+      { title: s.title, bpm: s.bpm, beatsPerBar: s.beatsPerBar, meter: s.meter, notes: s.notes },
+      true,
+    );
   if (!src) return false;
-  addCustom({ title: s.title, bpm: s.bpm, beatsPerBar: s.beatsPerBar, src }, load);
+  addCustom({ title: s.title, bpm: s.bpm, beatsPerBar: s.beatsPerBar, meter: s.meter, src }, load);
   if (load) toast(`Added "${s.title || 'song'}" to My songs`);
   return true;
 }
 export function addScore(song, base, what) {
   const title = song.title || base;
-  addCustom({ title, bpm: song.bpm, beatsPerBar: song.beatsPerBar, src: toNotation(song, true) });
+  addCustom({
+    title,
+    bpm: song.bpm,
+    beatsPerBar: song.beatsPerBar,
+    meter: song.meter,
+    src: toNotation(song, true),
+  });
   toast(`Imported "${title}" from ${what}: ${song.notes.length} notes`, 3500);
 }
 export async function importFiles(files) {
@@ -120,6 +129,7 @@ export async function importFiles(files) {
             title: p.meta.title || base,
             bpm: p.meta.bpm || 90,
             beatsPerBar: p.meta.beatsPerBar || 4,
+            meter: p.meta.meter,
             src: stripHeader(txt),
           });
           toast(`Added "${p.meta.title || base}" to My songs`);

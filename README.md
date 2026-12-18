@@ -66,14 +66,15 @@ You can also install it as an app from the browser menu.
 ```
 title: My song
 bpm: 90
-beats: 4
+meter: 4/4
 
 RH: C4 D4 E4:2 | C4+E4+G4:4 | R:1 G4@5 F4@4 E4@3
 LH: C3:4 | C3:4 | G2:4
 ```
 
 - `C4` note (middle C = C4, no number = octave 4), `F#4` / `Bb3` sharp and flat
-- `:2` length in beats (`:1/2`, `:3/2` …), default 1
+- `meter:` time signature (`3/4`, `6/8` …). An upbeat starts with a rest: `R:2 G4 | …` in 3/4
+- `:2` length in beats = quarter notes (`:1/2`, `:3/2` …), default 1
 - `C4+E4+G4` chord, `R` rest, `@3` finger number
 - `RH:` / `LH:` start a hand's line; both hands run in parallel. `|` bar lines are optional, `//` comments.
 

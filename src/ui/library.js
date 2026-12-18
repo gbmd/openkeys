@@ -67,7 +67,7 @@ export function songItem(s, opts = {}) {
         e.stopPropagation();
         download(
           fileName(s.title) + '.txt',
-          `title: ${s.title}\nbpm: ${s.bpm}\nbeats: ${s.beatsPerBar}\n\n${s.src}\n`,
+          `title: ${s.title}\nbpm: ${s.bpm}\nmeter: ${s.meter}\n\n${s.src}\n`,
         );
       };
       it.appendChild(b);

@@ -1,6 +1,7 @@
 // Practice engine: song preparation, timing (wait / keep tempo), judging, scoring, loops, latency model.
 import { Mic } from '../audio/mic.js';
 import { AC, click, ensureAudio, stopPreview, tone } from '../audio/sound.js';
+import { pulseOf } from '../music/meter.js';
 import { COURSE } from '../content/course.js';
 import { genNotes } from '../content/songs.js';
 import { keepAwake } from './wakelock.js';
@@ -194,7 +195,9 @@ export function resetRun() {
   G.srcs = {};
   G.timing = { perfect: 0, good: 0, early: 0, late: 0, sum: 0, n: 0 };
   G.earFor = -1;
-  G.beat = G.loopStart - (effMode() === 'play' && !G.demo ? G.song.beatsPerBar : 1);
+  // an upbeat starts late in its bar: do not wait through the rests before it
+  G.firstBeat = G.notes.length ? Math.max(G.loopStart, G.notes[0].t) : G.loopStart;
+  G.beat = effMode() === 'play' && !G.demo ? G.loopStart - G.song.beatsPerBar : G.firstBeat - 1;
 }
 export function start() {
   if (!G.song) return;
@@ -280,12 +283,15 @@ export function advance(dt, t) {
       for (const n of st.notes) tone(n.m, 0.9, 0.05, 0.85);
     }
   }
-  const b0 = Math.floor(prev),
-    b1 = Math.floor(G.beat);
-  for (let b = b0 + 1; b <= b1; b++) {
-    const acc = ((b % s.beatsPerBar) + s.beatsPerBar) % s.beatsPerBar === 0;
+  const pulse = pulseOf(s),
+    perBar = Math.round(s.beatsPerBar / pulse),
+    k0 = Math.floor(prev / pulse),
+    k1 = Math.floor(G.beat / pulse);
+  for (let k = k0 + 1; k <= k1; k++) {
+    const b = k * pulse,
+      acc = k % perBar === 0;
     if (
-      (b < G.loopStart && mode === 'play' && !G.demo) ||
+      (b < G.firstBeat - 1e-6 && mode === 'play' && !G.demo) ||
       (settings.metronome && b >= G.loopStart && b < G.endBeat)
     )
       click(acc);

@@ -1,4 +1,5 @@
 // Built-in lessons, songs and drills, song construction, auto-fingering and exercise generators.
+import { meterOf, parseMeter } from '../music/meter.js';
 import { parseNotation } from '../music/notation.js';
 import { isBlack } from '../music/notes.js';
 import { state } from '../state/store.js';
@@ -293,7 +294,7 @@ export const BUILTIN_RAW = [
     title: 'Happy Birthday',
     bpm: 90,
     beatsPerBar: 3,
-    src: 'G4:3/4 G4:1/4 | A4 G4 C5 | B4:2 G4:3/4 G4:1/4 | A4 G4 D5 | C5:2 G4:3/4 G4:1/4 | G5 E5 C5 | B4 A4 F5:3/4 F5:1/4 | E5 C5 D5 | C5:3',
+    src: 'R:2 G4:3/4 G4:1/4 | A4 G4 C5 | B4:2 G4:3/4 G4:1/4 | A4 G4 D5 | C5:2 G4:3/4 G4:1/4 | G5 E5 C5 | B4 A4 F5:3/4 F5:1/4 | E5 C5 D5 | C5:3',
   },
   {
     id: 's_stille',
@@ -335,7 +336,7 @@ export const BUILTIN_RAW = [
     bpm: 66,
     beatsPerBar: 3,
     tip: 'Practise the right hand alone first (hand button), slowly.',
-    src: 'RH: E5:1/2 D#5:1/2 | E5:1/2 D#5:1/2 E5:1/2 B4:1/2 D5:1/2 C5:1/2 | A4:1 R:1/2 C4:1/2 E4:1/2 A4:1/2 | B4:1 R:1/2 E4:1/2 G#4:1/2 B4:1/2 | C5:1 R:1/2 E4:1/2 E5:1/2 D#5:1/2\nE5:1/2 D#5:1/2 E5:1/2 B4:1/2 D5:1/2 C5:1/2 | A4:1 R:1/2 C4:1/2 E4:1/2 A4:1/2 | B4:1 R:1/2 E4:1/2 C5:1/2 B4:1/2 | A4:3\nLH: R:4 | A2:1/2 E3:1/2 A3:1/2 R:3/2 | E2:1/2 E3:1/2 G#3:1/2 R:3/2 | A2:1/2 E3:1/2 A3:1/2 R:3/2 | R:3\nA2:1/2 E3:1/2 A3:1/2 R:3/2 | E2:1/2 E3:1/2 G#3:1/2 R:3/2 | A2:1/2 E3:1/2 A3:1/2 R:3/2',
+    src: 'RH: R:2 E5:1/2 D#5:1/2 | E5:1/2 D#5:1/2 E5:1/2 B4:1/2 D5:1/2 C5:1/2 | A4:1 R:1/2 C4:1/2 E4:1/2 A4:1/2 | B4:1 R:1/2 E4:1/2 G#4:1/2 B4:1/2 | C5:1 R:1/2 E4:1/2 E5:1/2 D#5:1/2\nE5:1/2 D#5:1/2 E5:1/2 B4:1/2 D5:1/2 C5:1/2 | A4:1 R:1/2 C4:1/2 E4:1/2 A4:1/2 | B4:1 R:1/2 E4:1/2 C5:1/2 B4:1/2 | A4:3\nLH: R:3 | R:3 | A2:1/2 E3:1/2 A3:1/2 R:3/2 | E2:1/2 E3:1/2 G#3:1/2 R:3/2 | A2:1/2 E3:1/2 A3:1/2 R:3/2 | R:3\nA2:1/2 E3:1/2 A3:1/2 R:3/2 | E2:1/2 E3:1/2 G#3:1/2 R:3/2 | A2:1/2 E3:1/2 A3:1/2 R:3/2',
   },
 ];
 export function diaOf(m, fl) {
@@ -368,10 +369,17 @@ export function makeSong(o) {
     s.errors = p.errors;
     if (!o.title && p.meta.title) s.title = p.meta.title;
     if (!o.bpm && p.meta.bpm) s.bpm = p.meta.bpm;
-    if (!o.beatsPerBar && p.meta.beatsPerBar) s.beatsPerBar = p.meta.beatsPerBar;
+    if (!o.beatsPerBar && !o.meter) {
+      if (p.meta.beatsPerBar) s.beatsPerBar = p.meta.beatsPerBar;
+      if (p.meta.meter) s.meter = p.meta.meter;
+    }
   }
   s.bpm = clamp(+s.bpm || 80, 20, 300);
-  s.beatsPerBar = clamp(+s.beatsPerBar || 4, 1, 16);
+  const meter = parseMeter(s.meter);
+  s.beatsPerBar = meter ? meter.beats : clamp(+s.beatsPerBar || 4, 1, 16);
+  if (!meter) delete s.meter;
+  const { n, d } = meterOf(s);
+  s.meter = `${n}/${d}`;
   autoFinger(s);
   return s;
 }
@@ -395,7 +403,7 @@ export function genNotes(g) {
       } while (m === prev && pool.length > 1);
     prev = m;
     out.push({
-      t: g.type === 'ear' ? i * 2 : i * 1.5,
+      t: g.type === 'ear' ? i * 2 : i,
       d: 1,
       m,
       h: m < 60 ? 'L' : 'R',

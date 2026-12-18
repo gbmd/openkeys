@@ -1,4 +1,5 @@
 // The text song format ("C4 D4 E4:2 | RH:/LH:"): parser and serializer.
+import { meterOf, parseMeter } from './meter.js';
 import { FL, SH, parseDur, parseNoteName } from './notes.js';
 
 export function parseNotation(text) {
@@ -16,10 +17,16 @@ export function parseNotation(text) {
         v = h[2].trim();
       if (k === 'title') meta.title = v;
       else if (k === 'bpm' || k === 'tempo') meta.bpm = parseFloat(v);
-      else meta.beatsPerBar = parseInt(v, 10);
+      else {
+        // "beats: 3" (quarter notes per bar) or "meter: 6/8"
+        const m = parseMeter(v);
+        if (m) meta.meter = `${m.n}/${m.d}`;
+        meta.beatsPerBar = m ? m.beats : parseFloat(v);
+      }
       continue;
     }
-    const vm = /^(RH|LH|R|L)\s*:\s*/i.exec(line);
+    // "R:2" at the start of a line is a rest, "R: C4" the right hand
+    const vm = /^(RH|LH|R|L)\s*:\s*(?![\s\d])/i.exec(line);
     if (vm) {
       voice = vm[1].toUpperCase().startsWith('L') ? 'LH' : 'RH';
       line = line.slice(vm[0].length);
@@ -78,11 +85,15 @@ export function fmtDur(d) {
   }
   return d.toFixed(3);
 }
+export function meterText(song) {
+  const { n, d } = meterOf(song);
+  return `${n}/${d}`;
+}
 export function noteTok(n) {
   return (n.fl ? FL : SH)[n.m % 12] + (Math.floor(n.m / 12) - 1) + (n.f ? '@' + n.f : '');
 }
 export function toNotation(song, bodyOnly) {
-  const out = bodyOnly ? [] : [`title: ${song.title}`, `bpm: ${song.bpm}`, `beats: ${song.beatsPerBar || 4}`];
+  const out = bodyOnly ? [] : [`title: ${song.title}`, `bpm: ${song.bpm}`, `meter: ${meterText(song)}`];
   const bar = song.beatsPerBar || 4;
   const hands = ['R', 'L'].filter(h => song.notes.some(n => (n.h || 'R') === h));
   for (const h of hands) {

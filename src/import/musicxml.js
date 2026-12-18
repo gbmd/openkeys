@@ -1,4 +1,6 @@
 // MusicXML (.musicxml/.xml) and compressed .mxl reader -> song notes.
+import { parseMeter } from '../music/meter.js';
+
 export function parseMusicXML(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length || !doc.getElementsByTagName('part').length)
@@ -13,8 +15,8 @@ export function parseMusicXML(text) {
   const snd = [...doc.getElementsByTagName('sound')].find(s => s.getAttribute('tempo'));
   if (snd) bpm = parseFloat(snd.getAttribute('tempo'));
   if (!bpm && txt(doc, 'per-minute')) bpm = parseFloat(txt(doc, 'per-minute'));
-  const beats = parseInt(txt(doc, 'beats') || '4', 10),
-    btype = parseInt(txt(doc, 'beat-type') || '4', 10);
+  const meter = parseMeter(`${txt(doc, 'beats')}/${txt(doc, 'beat-type')}`) || parseMeter('4/4');
+  let firstBar = 0; // length of the first measure: shorter than a bar when the piece starts with an upbeat
   const STEP = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
   const notes = [],
     parts = [...doc.getElementsByTagName('part')];
@@ -23,15 +25,17 @@ export function parseMusicXML(text) {
     let div = 1,
       time = 0,
       lastStart = 0;
-    for (const meas of part.getElementsByTagName('measure')) {
+    [...part.getElementsByTagName('measure')].forEach((meas, mi) => {
       for (const el of meas.children) {
         const tag = el.tagName;
         if (tag === 'attributes') {
           const d = txt(el, 'divisions');
           if (d) div = parseFloat(d) || 1;
         } else if (tag === 'backup') time -= parseFloat(txt(el, 'duration') || 0) / div;
-        else if (tag === 'forward') time += parseFloat(txt(el, 'duration') || 0) / div;
-        else if (tag === 'note') {
+        else if (tag === 'forward') {
+          time += parseFloat(txt(el, 'duration') || 0) / div;
+          if (mi === 0) firstBar = Math.max(firstBar, time);
+        } else if (tag === 'note') {
           if (q(el, 'grace') || q(el, 'cue')) continue;
           const chord = !!q(el, 'chord'),
             dur = parseFloat(txt(el, 'duration') || 0) / div;
@@ -39,6 +43,7 @@ export function parseMusicXML(text) {
           if (!chord) {
             lastStart = time;
             time += dur;
+            if (mi === 0) firstBar = Math.max(firstBar, time);
           }
           if (q(el, 'rest')) continue;
           const p = q(el, 'pitch');
@@ -62,7 +67,7 @@ export function parseMusicXML(text) {
           if (m >= 21 && m <= 108 && dur > 0) notes.push(n);
         }
       }
-    }
+    });
   });
   if (!notes.length) throw new Error('no notes found');
   if (!anyStaff && parts.length === 1) notes.forEach(n => (n.h = n.m >= 60 ? 'R' : 'L'));
@@ -80,11 +85,14 @@ export function parseMusicXML(text) {
   }
   const t0 = Math.min(...out.map(n => n.t));
   if (t0 < 0) out.forEach(n => (n.t -= t0));
+  if (firstBar > 0 && firstBar < meter.beats - 1e-6)
+    out.forEach(n => (n.t = Math.round((n.t + meter.beats - firstBar) * 24) / 24));
   out.sort((a, b) => a.t - b.t || a.m - b.m);
   return {
     title,
     bpm: bpm ? Math.round(bpm) : 90,
-    beatsPerBar: Math.round((beats * 4) / btype) || 4,
+    beatsPerBar: meter.beats,
+    meter: `${meter.n}/${meter.d}`,
     notes: out,
   };
 }

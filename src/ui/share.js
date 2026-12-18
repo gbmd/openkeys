@@ -24,7 +24,14 @@ export function readHash() {
     if (!o.s) throw 0;
     const ex = state.custom.find(c => c.src === o.s);
     if (ex) loadSong(customSong(ex));
-    else addCustom({ title: o.t || 'Shared song', bpm: o.b || 90, beatsPerBar: o.m || 4, src: o.s });
+    else
+      addCustom({
+        title: o.t || 'Shared song',
+        bpm: o.b || 90,
+        beatsPerBar: o.m || 4,
+        meter: o.ts,
+        src: o.s,
+      });
     toast('Shared song added to My songs');
     return true;
   } catch (e) {

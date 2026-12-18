@@ -2,6 +2,7 @@
 import { diaOf } from '../content/songs.js';
 import { G, LATE, bpsNow, effMode, isEar, vBeat } from '../engine/engine.js';
 import { songHandPositions } from '../music/hand-position.js';
+import { meterOf, noteParts, restsFor } from '../music/meter.js';
 import { isBlack, nm } from '../music/notes.js';
 import { settings } from '../state/store.js';
 import { TOUR } from '../ui/tour.js';
@@ -355,6 +356,77 @@ export function drawGlyph(ch, x, yTop, yBot) {
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(ch, x, yBot - d * sc);
 }
+// What is written on the staff besides the plain notes: rests, tied parts, where the bars begin and end.
+let score = { notes: null };
+function scoreOf() {
+  if (score.notes === G.notes) return score;
+  const bpb = G.song.beatsPerBar,
+    from = G.loopStart,
+    to = G.loop ? G.endBeat : G.bars * bpb,
+    rests = [],
+    parts = new Map(),
+    starts = [],
+    sharpBars = new Set();
+  for (const h of ['R', 'L']) {
+    const ns = G.notes.filter(n => n.h === h);
+    if (ns.length) for (const r of restsFor(ns, bpb, from, to)) rests.push({ ...r, h });
+  }
+  let gap = 1;
+  for (const n of G.notes) {
+    const ps = noteParts(n.t, n.d, bpb);
+    parts.set(n, ps);
+    for (const p of ps) starts.push(p.t);
+    if (isBlack(n.m) && Math.abs(n.t / bpb - Math.round(n.t / bpb)) < 1e-3)
+      sharpBars.add(Math.round(n.t / bpb));
+  }
+  for (const r of rests) if (!r.bar) starts.push(r.t);
+  starts.sort((a, b) => a - b);
+  for (let i = 1; i < starts.length; i++) {
+    const d = starts[i] - starts[i - 1];
+    if (d > 0.2) gap = Math.min(gap, d);
+  }
+  score = { notes: G.notes, from, to, rests, parts, starts, sharpBars, gap, last: !G.loop };
+  return score;
+}
+// Rests are drawn as shapes: music fonts are missing on many phones. `mid` = y of the middle staff line.
+function drawRest(r, x, mid, lg) {
+  const hg = lg / 2;
+  if (r.bar || r.d >= 2 - 1e-6) {
+    // whole-bar rest hangs from the 4th line, half rest sits on the middle line
+    ctx.fillRect(x - lg * 0.6, r.bar ? mid - lg : mid - hg, lg * 1.2, hg);
+    return;
+  }
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (r.d >= 1 - 1e-6) {
+    ctx.lineWidth = lg * 0.2;
+    ctx.moveTo(x - lg * 0.25, mid - lg * 1.4);
+    ctx.lineTo(x + lg * 0.3, mid - lg * 0.65);
+    ctx.quadraticCurveTo(x - lg * 0.35, mid - lg * 0.1, x + lg * 0.4, mid + lg * 0.6);
+    ctx.quadraticCurveTo(x - lg * 0.75, mid + lg * 0.3, x - lg * 0.05, mid + lg * 1.35);
+    ctx.stroke();
+  } else {
+    const hooks = r.d >= 0.5 - 1e-6 ? 1 : 2;
+    ctx.lineWidth = lg * 0.13;
+    ctx.moveTo(x + lg * 0.42, mid - lg * 0.62);
+    ctx.lineTo(x - lg * 0.1, mid + lg * (hooks === 1 ? 1 : 1.5));
+    for (let k = 0; k < hooks; k++) {
+      const dx = -k * lg * 0.26,
+        y = mid - lg * 0.5 + k * lg * 0.85;
+      ctx.moveTo(x + lg * 0.4 + dx, y - lg * 0.1);
+      ctx.quadraticCurveTo(x + lg * 0.1 + dx, y + lg * 0.38, x - lg * 0.3 + dx, y + lg * 0.05);
+    }
+    ctx.stroke();
+    for (let k = 0; k < hooks; k++) {
+      ctx.beginPath();
+      ctx.arc(x - lg * (0.3 + k * 0.26), mid - lg * 0.52 + k * lg * 0.85, lg * 0.22, 0, 7);
+      ctx.fill();
+    }
+  }
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'miter';
+}
 export function drawStaff(top, h, t, big, showHints, hideLabels) {
   ctx.save();
   ctx.beginPath();
@@ -369,8 +441,11 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
   const yT = dia => midY - gap - (dia - 28) * hg,
     yB = dia => midY + gap - (dia - 28) * hg;
   const x0 = 10,
-    clefW = lg * 3.2,
-    playX = big ? W * 0.42 : Math.max(x0 + clefW + lg * 3, W * 0.2);
+    clefW = lg * 4.1,
+    meter = meterOf(G.song),
+    meterW = lg * (Math.max(meter.n, meter.d) > 9 ? 3 : 1.9),
+    left = x0 + clefW + meterW,
+    playX = big ? W * 0.42 : Math.max(left + lg * 2.4, W * 0.2);
   const ink = '#23252b';
   ctx.strokeStyle = ink;
   ctx.lineWidth = 1;
@@ -398,22 +473,57 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
     ctx.fillText('F', x0 + lg * 0.6, yB(22));
   }
   const s = G.song,
-    pxb = big ? lg * 7 : clamp(lg * 4.6, 40, 64),
-    left = x0 + clefW + 4;
-  ctx.strokeStyle = '#9a958a';
+    sc = scoreOf(),
+    rx = hg * 1.25,
+    // wide enough that the shortest notes and a bar line fit side by side
+    pxb = Math.max(big ? lg * 7 : clamp(lg * 4.6, 40, 64), Math.min(lg * 8.8, (lg * 2.2) / sc.gap));
+  ctx.font = `700 ${lg * 2.75}px Georgia,'Times New Roman',serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const [num, up, low] of [
+    [meter.n, 36, 24],
+    [meter.d, 32, 20],
+  ]) {
+    // centre the digits on their half of the staff, whatever the font's own baseline is
+    const mt = ctx.measureText(num),
+      dy = (mt.actualBoundingBoxAscent - mt.actualBoundingBoxDescent) / 2 || 0;
+    ctx.fillText(num, x0 + clefW + meterW / 2 - lg * 0.2, yT(up) + dy);
+    ctx.fillText(num, x0 + clefW + meterW / 2 - lg * 0.2, yB(low) + dy);
+  }
+  ctx.strokeStyle = '#8a857a';
   ctx.fillStyle = '#8a857a';
   ctx.font = '10px system-ui,sans-serif';
-  ctx.textAlign = 'left';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  for (let b = Math.ceil((VB - (playX - left) / pxb) / s.beatsPerBar) * s.beatsPerBar; ; b += s.beatsPerBar) {
-    const x = playX + (b - VB) * pxb;
+  const bpb = s.beatsPerBar,
+    beatX = b => playX + (b - VB) * pxb;
+  // A bar line stands before the first note of its bar (and that note's accidental), never through it.
+  const barX = k => {
+    const b = k * bpb,
+      right = beatX(b) - rx - (sc.sharpBars.has(k) ? lg * 1.1 : 0);
+    let prev = -Infinity;
+    for (const p of sc.starts) {
+      if (p > b - 1e-3) break;
+      prev = p;
+    }
+    return right - Math.min(lg * 0.6, Math.max(0, (right - beatX(prev) - rx) / 2));
+  };
+  const kEnd = Math.round(sc.to / bpb);
+  for (
+    let k = Math.max(Math.round(sc.from / bpb), Math.floor((VB - (playX - left) / pxb) / bpb));
+    k <= kEnd;
+    k++
+  ) {
+    const x = barX(k);
     if (x > W) break;
     if (x < left) continue;
     ctx.beginPath();
     ctx.moveTo(Math.round(x) + 0.5, yT(38));
     ctx.lineTo(Math.round(x) + 0.5, yB(18));
     ctx.stroke();
-    if (!s.gen && b >= 0) ctx.fillText(String(Math.round(b / s.beatsPerBar) + 1), x + 3, yT(38) - 3);
+    if (k === kEnd) {
+      if (sc.last) ctx.fillRect(Math.round(x) + 3, yT(38), 3, yB(18) - yT(38));
+    } else if (!s.gen) ctx.fillText(String(k + 1), x, yT(38) - 4);
   }
   ctx.fillStyle = 'rgba(79,163,255,.13)';
   ctx.fillRect(playX - lg * 1.1, top, lg * 2.2, h);
@@ -421,10 +531,17 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
   ctx.fillRect(Math.round(playX), top, 1.5, h);
   const tgset = new Set(targetNotes(t));
   const shownLabels = settings.labels !== 'off' && (!hideLabels || showHints);
-  for (const n of G.notes) {
-    const x = playX + (n.t - VB) * pxb;
-    if (x > W + lg * 2) break;
-    if (x < left - lg) continue;
+  ctx.strokeStyle = ctx.fillStyle = ink;
+  for (const r of sc.rests) {
+    const k = Math.round(r.t / bpb),
+      x = r.bar ? (barX(k) + barX(k + 1)) / 2 : beatX(r.t);
+    if (x > W + lg || x < left + lg * 0.6) continue;
+    drawRest(r, x, r.h === 'L' ? yB(22) : yT(34), lg);
+  }
+  const drawPart = (n, part, i, parts) => {
+    const x = beatX(part.t),
+      d = part.d;
+    if (x > W + lg * 2 || x < left + lg * 0.4) return;
     const bass = n.h === 'L',
       dia = diaOf(n.m, n.fl),
       yOf = bass ? yB : yT,
@@ -438,34 +555,33 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
     ctx.fillStyle = col;
     ctx.lineWidth = 1.2;
     const [lo, hi] = bass ? [18, 26] : [30, 38];
-    for (let d = lo - 2; d >= dia; d -= 2) {
+    for (let l = lo - 2; l >= dia; l -= 2) {
       ctx.beginPath();
-      ctx.moveTo(x - hg * 2.1, yOf(d));
-      ctx.lineTo(x + hg * 2.1, yOf(d));
+      ctx.moveTo(x - hg * 2.1, yOf(l));
+      ctx.lineTo(x + hg * 2.1, yOf(l));
       ctx.stroke();
     }
-    for (let d = hi + 2; d <= dia; d += 2) {
+    for (let l = hi + 2; l <= dia; l += 2) {
       ctx.beginPath();
-      ctx.moveTo(x - hg * 2.1, yOf(d));
-      ctx.lineTo(x + hg * 2.1, yOf(d));
+      ctx.moveTo(x - hg * 2.1, yOf(l));
+      ctx.lineTo(x + hg * 2.1, yOf(l));
       ctx.stroke();
     }
-    const rx = hg * 1.25,
-      ry = hg * 0.88,
-      hollow = n.d >= 2 - 1e-6;
+    const ry = hg * 0.88,
+      hollow = d >= 2 - 1e-6;
     ctx.beginPath();
     ctx.ellipse(x, y, rx, ry, -0.35, 0, Math.PI * 2);
     if (hollow) {
       ctx.lineWidth = 1.7;
       ctx.stroke();
     } else ctx.fill();
-    if (isBlack(n.m)) {
+    if (isBlack(n.m) && i === 0) {
       ctx.font = `${lg * 1.5}px ${CLEF_FONT}`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(n.fl ? '♭' : '♯', x - rx - 2, y);
     }
-    if (n.d < 4 - 1e-6) {
+    if (d < 4 - 1e-6) {
       const up = dia < (bass ? 22 : 34),
         sx = up ? x + rx - 0.8 : x - rx + 0.8,
         ey = up ? y - lg * 3.4 : y + lg * 3.4;
@@ -474,8 +590,7 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
       ctx.moveTo(sx, y);
       ctx.lineTo(sx, ey);
       ctx.stroke();
-      const base =
-        n.d >= 0.75 - 1e-6 && n.d < 1 - 1e-6 ? 0.5 : n.d >= 0.375 - 1e-6 && n.d < 0.5 - 1e-6 ? 0.25 : n.d;
+      const base = d >= 0.75 - 1e-6 && d < 1 - 1e-6 ? 0.5 : d >= 0.375 - 1e-6 && d < 0.5 - 1e-6 ? 0.25 : d;
       const flags = base < 0.5 - 1e-6 ? 2 : base < 1 - 1e-6 ? 1 : 0;
       for (let k = 0; k < flags; k++) {
         const fy = ey + (up ? 1 : -1) * k * lg * 0.8;
@@ -491,17 +606,32 @@ export function drawStaff(top, h, t, big, showHints, hideLabels) {
         ctx.stroke();
       }
     }
-    if ([0.75, 1.5, 3, 0.375].some(v => Math.abs(n.d - v) < 1e-3)) {
+    if ([0.75, 1.5, 3, 0.375].some(v => Math.abs(d - v) < 1e-3)) {
       ctx.beginPath();
       ctx.arc(x + rx + hg * 0.9, y - (dia % 2 === 0 ? hg * 0.6 : 0), 1.8, 0, 7);
       ctx.fill();
     }
-    if (shownLabels && n.st !== 3 && n.req) {
+    if (i + 1 < parts.length) {
+      // tie to the next part of the same note
+      const x2 = beatX(parts[i + 1].t),
+        dir = dia < (bass ? 22 : 34) ? 1 : -1,
+        y1 = y + dir * hg * 1.2;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(x + hg * 0.6, y1);
+      ctx.quadraticCurveTo((x + x2) / 2, y1 + dir * lg * 0.9, x2 - hg * 0.6, y1);
+      ctx.stroke();
+    }
+    if (i === 0 && shownLabels && n.st !== 3 && n.req) {
       ctx.font = `600 ${Math.max(9, lg * 0.95)}px system-ui,sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(nm(n.m, { oct: false, fl: n.fl }), x, bass ? yB(13) : yT(43));
     }
+  };
+  for (const n of G.notes) {
+    if (beatX(n.t) > W + lg * 2) break;
+    sc.parts.get(n).forEach((p, i, all) => drawPart(n, p, i, all));
   }
   if (big) drawFx(t, () => playX, top + Math.max(30, h * 0.12));
   ctx.restore();

@@ -17,6 +17,10 @@ describe('notation', () => {
     expect(notes.find(n => n.h === 'L')).toMatchObject({ t: 0, m: 48, d: 4 });
     expect(notes.find(n => n.f === 5).m).toBe(67);
   });
+  it('reads a rest at the start of a line, not a hand', () => {
+    expect(parseNotation('R:2 G4')).toMatchObject({ errors: [], notes: [{ t: 2, m: 67 }] });
+    expect(parseNotation('L: C3').notes[0]).toMatchObject({ t: 0, h: 'L' });
+  });
   it('reports unreadable tokens', () => {
     expect(parseNotation('C4 X9 D4').errors).toEqual(['X9']);
   });

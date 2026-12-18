@@ -2,6 +2,7 @@
 import { playNotes, previewNodes, stopPreview } from '../audio/sound.js';
 import { BUILTIN } from '../content/songs.js';
 import { G, loadSong } from '../engine/engine.js';
+import { parseMeter } from '../music/meter.js';
 import { fmtDur, parseNotation, stripHeader, toNotation } from '../music/notation.js';
 import { isBlack } from '../music/notes.js';
 import { addCustom, customSong } from '../state/progress.js';
@@ -16,7 +17,7 @@ export function openEditor(s) {
   edId = s && s.custom ? s.id : null;
   $('#edTitle').value = s ? (s.custom ? s.title : s.title + ' (my copy)') : 'My song';
   $('#edBpm').value = s ? s.bpm : 90;
-  $('#edBeats').value = s ? s.beatsPerBar : 4;
+  setEdMeter(s ? s.meter : '4/4');
   $('#edSrc').value = s
     ? s.src
       ? stripHeader(s.src)
@@ -25,6 +26,15 @@ export function openEditor(s) {
   $('#edDelete').hidden = !edId;
   edValidate();
   openSheet('sEd');
+}
+/** Selects a time signature; adds it to the list when the song has an unusual one. */
+function setEdMeter(m) {
+  const el = $('#edMeter');
+  if (![...el.options].some(o => o.value === m)) el.add(new Option(m, m));
+  el.value = m;
+}
+function edBeatsPerBar() {
+  return parseMeter($('#edMeter').value).beats;
 }
 export function edParse() {
   return parseNotation($('#edSrc').value);
@@ -55,7 +65,7 @@ export function edTranspose(k) {
     if (k < 0 && isBlack(m)) o.fl = true;
     return o;
   });
-  $('#edSrc').value = toNotation({ notes: ns, beatsPerBar: +$('#edBeats').value || 4 }, true);
+  $('#edSrc').value = toNotation({ notes: ns, beatsPerBar: edBeatsPerBar() }, true);
   edValidate();
 }
 $('#edSrc').addEventListener('input', edValidate);
@@ -79,7 +89,8 @@ $('#edSave').onclick = () => {
   const o = {
     title: $('#edTitle').value.trim() || 'My song',
     bpm: clamp(Math.round(+$('#edBpm').value || 90), 20, 300),
-    beatsPerBar: clamp(+$('#edBeats').value || 4, 1, 16),
+    beatsPerBar: edBeatsPerBar(),
+    meter: $('#edMeter').value,
     src: $('#edSrc').value.trim(),
   };
   if (edId) {
@@ -94,13 +105,14 @@ $('#edSave').onclick = () => {
 $('#edExport').onclick = () =>
   download(
     fileName($('#edTitle').value) + '.txt',
-    `title: ${$('#edTitle').value}\nbpm: ${$('#edBpm').value}\nbeats: ${$('#edBeats').value}\n\n${$('#edSrc').value}\n`,
+    `title: ${$('#edTitle').value}\nbpm: ${$('#edBpm').value}\nmeter: ${$('#edMeter').value}\n\n${$('#edSrc').value}\n`,
   );
 $('#edShare').onclick = async () => {
   const o = {
     t: $('#edTitle').value,
     b: +$('#edBpm').value,
-    m: +$('#edBeats').value,
+    m: edBeatsPerBar(),
+    ts: $('#edMeter').value,
     s: $('#edSrc').value.trim(),
   };
   const url = location.href.split('#')[0] + '#s=' + b64e(JSON.stringify(o));

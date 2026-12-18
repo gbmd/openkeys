@@ -2,6 +2,7 @@
 import { BADGES, COURSE } from '../content/course.js';
 import { BUILTIN, makeSong } from '../content/songs.js';
 import { loadSong } from '../engine/engine.js';
+import { parseMeter } from '../music/meter.js';
 import { dayKeyAgo, save, state, today } from './store.js';
 import { toast } from '../ui/core.js';
 import { clamp } from '../util.js';
@@ -24,6 +25,7 @@ export function addCustom(o, load = true) {
     title: o.title || 'My song',
     bpm: clamp(Math.round(+o.bpm || 90), 20, 300),
     beatsPerBar: +o.beatsPerBar || 4,
+    ...(parseMeter(o.meter) ? { meter: o.meter } : {}),
     src: o.src,
   };
   state.custom.push(c);

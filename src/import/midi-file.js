@@ -1,4 +1,5 @@
 // Standard MIDI File (.mid) reader -> song notes.
+import { meterFromBeats, parseMeter } from '../music/meter.js';
 import { clamp } from '../util.js';
 
 export function parseMidi(buf) {
@@ -38,7 +39,7 @@ export function parseMidi(buf) {
   p = 8 + hl;
   const ppq = div & 0x8000 ? 480 : div;
   let tempo = null,
-    beatsPerBar = 4;
+    meter = null;
   const tracks = [];
   for (let ti = 0; ti < ntr && p < dv.byteLength; ti++) {
     const id = str(4),
@@ -62,7 +63,7 @@ export function parseMidi(buf) {
           l = vlq();
         if (type === 0x51 && tempo === null)
           tempo = (dv.getUint8(p) << 16) | (dv.getUint8(p + 1) << 8) | dv.getUint8(p + 2);
-        if (type === 0x58) beatsPerBar = dv.getUint8(p) || 4;
+        if (type === 0x58 && !meter) meter = parseMeter(`${dv.getUint8(p)}/${2 ** dv.getUint8(p + 1)}`);
         p += l;
         if (type === 0x2f) break;
         continue;
@@ -110,8 +111,16 @@ export function parseMidi(buf) {
     seen.add(k);
     notes.push(n);
   }
-  const t0 = Math.floor(Math.min(...notes.map(n => n.t)));
+  // cut empty bars at the start, but only whole ones: the bar lines have to stay where they are
+  const beatsPerBar = meter ? meter.beats : 4;
+  const t0 = Math.floor(Math.min(...notes.map(n => n.t)) / beatsPerBar + 1e-6) * beatsPerBar;
   notes.forEach(n => (n.t -= t0));
   notes.sort((a, b) => a.t - b.t || a.m - b.m);
-  return { title: 'MIDI song', bpm: Math.round(tempo ? 60000000 / tempo : 120), beatsPerBar, notes };
+  return {
+    title: 'MIDI song',
+    bpm: Math.round(tempo ? 60000000 / tempo : 120),
+    beatsPerBar,
+    meter: meter ? `${meter.n}/${meter.d}` : meterFromBeats(beatsPerBar),
+    notes,
+  };
 }

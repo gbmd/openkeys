@@ -118,6 +118,7 @@ export function syncUI() {
   $('#songSub').textContent = s
     ? [
         ci >= 0 ? `Course ${ci + 1}/${COURSE.length}` : s.cat,
+        s.drill ? '' : s.meter,
         s.drill ? '' : `${s.bpm} bpm`,
         p ? `best ${p.best}%` : '',
       ]

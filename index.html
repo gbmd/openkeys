@@ -75,7 +75,19 @@
         <div class="row">
           <label class="f"
             >Tempo (beats per minute)<input id="edBpm" type="number" min="20" max="260" /></label
-          ><label class="f">Beats per bar<input id="edBeats" type="number" min="1" max="12" /></label>
+          ><label class="f"
+            >Time signature<select id="edMeter">
+              <option>2/4</option>
+              <option>3/4</option>
+              <option>4/4</option>
+              <option>5/4</option>
+              <option>2/2</option>
+              <option>3/8</option>
+              <option>6/8</option>
+              <option>9/8</option>
+              <option>12/8</option>
+            </select></label
+          >
         </div>
         <textarea
           id="edSrc"
@@ -95,8 +107,8 @@
             </li>
             <li><code>F#4</code> sharp, <code>Bb3</code> flat (German <code>H</code> also works for B).</li>
             <li>
-              <code>E4:2</code> length in beats. <code>:1/2</code> half a beat, <code>:3/2</code> one and a
-              half. No length = 1 beat.
+              <code>E4:2</code> length in beats (quarter notes). <code>:1/2</code> half a beat,
+              <code>:3/2</code> one and a half. No length = 1 beat.
             </li>
             <li><code>C4+E4+G4</code> chord (pressed together).</li>
             <li><code>R</code> or <code>R:2</code> rest (silence).</li>
